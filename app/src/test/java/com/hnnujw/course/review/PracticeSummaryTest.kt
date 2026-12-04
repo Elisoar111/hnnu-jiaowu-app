@@ -127,13 +127,28 @@ class PracticeSummaryTest {
 
     @Test
     fun `分档边界逐个钉住`() {
-        val total = 100
-        assertEquals(encouragementFor(95, 95, total), encouragementFor(100, 100, total))
-        assertTrue(encouragementFor(95, 95, total) != encouragementFor(94, 94, total))
-        assertTrue(encouragementFor(85, 85, total) != encouragementFor(84, 84, total))
-        assertTrue(encouragementFor(70, 70, total) != encouragementFor(69, 69, total))
-        assertTrue(encouragementFor(50, 50, total) != encouragementFor(49, 49, total))
-        assertTrue(encouragementFor(1, 1, total) != encouragementFor(0, 1, total))
+        // 用「已答满」（judged == total）的数据验档位：还有未作答的题时会先走完成度那几句，
+        // 与档位无关（见下一个用例）。
+        assertEquals(encouragementFor(95, 95, 95), encouragementFor(100, 100, 100))
+        assertTrue(encouragementFor(95, 95, 95) != encouragementFor(94, 94, 94))
+        assertTrue(encouragementFor(85, 85, 85) != encouragementFor(84, 84, 84))
+        assertTrue(encouragementFor(70, 70, 70) != encouragementFor(69, 69, 69))
+        assertTrue(encouragementFor(50, 50, 50) != encouragementFor(49, 49, 49))
+        assertTrue(encouragementFor(1, 1, 1) != encouragementFor(0, 1, 1))
+    }
+
+    @Test
+    fun `答得很少时先讲完成度而不是夸掌握`() {
+        // 8 题只答了 1 题且答对：不能说「这个题库你已经吃透了」。
+        val few = encouragementFor(accuracyPercent = 100, judged = 1, total = 8)
+        assertTrue("要报出完成度：$few", few.contains("1/8"))
+        assertFalse("答 1 题不能被说成吃透：$few", few.contains("吃透"))
+        // 答满之后才允许说吃透。
+        val full = encouragementFor(accuracyPercent = 100, judged = 8, total = 8)
+        assertTrue("答满应当给满分的那句：$full", full.contains("吃透"))
+        // 答了一大半但还差几题：允许夸，但要把没答的题数出来。
+        val almost = encouragementFor(accuracyPercent = 100, judged = 7, total = 8)
+        assertTrue("要提到没答的那 1 题：$almost", almost.contains("1 题没作答"))
     }
 
     @Test

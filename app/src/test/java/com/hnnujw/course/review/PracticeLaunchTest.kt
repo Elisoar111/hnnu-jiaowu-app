@@ -71,7 +71,10 @@ class PracticeLaunchTest {
             onlyWrong = true,
             onlyFavorite = true
         )
-        assertEquals("错题本", launch.title())
+        // 优先级不变（错题本压过收藏），但**章节范围会写进标题** ——
+        // 2026-11 起错题本支持按章节筛选，用户在错题页勾了「第三章」再开练，
+        // 标题还只写"错题本"就丢掉了"我练的是哪一部分"这个信息。
+        assertEquals("错题本 · 第一章", launch.title())
     }
 
     @Test
@@ -81,7 +84,22 @@ class PracticeLaunchTest {
             chapters = listOf("第一章"),
             onlyFavorite = true
         )
-        assertEquals("收藏", launch.title())
+        assertEquals("收藏 · 第一章", launch.title())
+    }
+
+    @Test
+    fun `错题本多选章节时标题报章数`() {
+        val launch = PracticeLaunch(
+            bankId = "b1",
+            chapters = listOf("第一章", "第三章"),
+            onlyWrong = true
+        )
+        assertEquals("错题本 · 已选 2 章", launch.title())
+    }
+
+    @Test
+    fun `错题本不选章节时标题不带后缀`() {
+        assertEquals("错题本", PracticeLaunch(bankId = "b1", onlyWrong = true).title())
     }
 
     @Test

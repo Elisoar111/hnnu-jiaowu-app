@@ -74,6 +74,17 @@ class CourseReminderPlannerTest {
         assertEquals(2, alarms.writes)
     }
 
+    @Test fun resumeAfterClassStartKeepsDelayedBroadcastWithinGraceWindow() {
+        val alarms = FakeAlarms()
+        fun run(now: Long) = reconcileCourseReminders(listOf(reminder), "account1", { base }, allowed, now, alarms, zone)
+        run(time(7, 7, 0))
+        val due = alarms.plans.values.single()
+        run(time(7, 8, 10))
+        assertEquals(due, alarms.plans.values.single())
+        run(time(7, 8, 46))
+        assertEquals(time(14, 7, 45), alarms.plans.values.single().triggerAt)
+    }
+
     @Test fun expiredOrChangedPendingOccurrenceCannotSurviveReconciliation() {
         val alarms = FakeAlarms()
         fun run(now: Long, calendar: ScheduleTimeBase = base, list: List<CourseReminder> = listOf(reminder)) =

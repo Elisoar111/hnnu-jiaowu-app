@@ -290,6 +290,40 @@ class SecondClassActivityLogicTest {
         assertTrue(otherLimitList.enrollableForCollege(0))
     }
 
+    /**
+     * 「本院系可报」必须把**别的学院主办、但对全校开放**（collegeLimit="0"）的活动排除掉。
+     *
+     * 站点实测（2026-12-03，账号 2505050111，collegeId=7 金融与数学学院）：
+     * `/page/activity/list` 里 `collegeLimit="0"` 的活动大量由别的学院主办
+     * （法学院 8172/8196/8247、化学与材料工程学院 8237、文学与传播学院 7819 …）。
+     * 只按 collegeLimit 放行，这些活动就全留在列表里 —— 这就是用户报的
+     * 「筛选活动时会筛到其它学院的活动」。
+     */
+    @Test
+    fun collegeFilterHidesActivitiesHostedByOtherColleges() {
+        val mine = "金融与数学学院"
+        val myId = 7
+        // 别的学院主办：一个"对全校开放"，一个"只给某个院系"
+        val law = SecondClassActivity(id = 10, name = "法学院活动", organizationName = "法学院", collegeLimit = "0")
+        val chem = SecondClassActivity(id = 11, name = "化材活动", organizationName = "化学与材料工程学院", collegeLimit = "3")
+        // 校级单位 / 社团主办：不是「其它学院」，照常显示
+        val library = SecondClassActivity(id = 12, name = "图书馆活动", organizationName = "图书馆", collegeLimit = "0")
+        val club = SecondClassActivity(id = 13, name = "社团活动", organizationName = "青年公益社", collegeLimit = "0")
+        // 本院系主办（开放 / 白名单两种写法）
+        val mineOpen = SecondClassActivity(id = 14, name = "本院系活动", organizationName = mine, collegeLimit = "0")
+        val mineListed = SecondClassActivity(id = 15, name = "本院系列表", organizationName = mine, collegeLimit = "7")
+
+        assertFalse(law.enrollableForCollege(myId, mine))
+        assertFalse(chem.enrollableForCollege(myId, mine))
+        assertTrue(library.enrollableForCollege(myId, mine))
+        assertTrue(club.enrollableForCollege(myId, mine))
+        assertTrue(mineOpen.enrollableForCollege(myId, mine))
+        assertTrue(mineListed.enrollableForCollege(myId, mine))
+
+        // 院系信息完全没取到（id=0 且名字为空）→ 放行，别把列表筛空
+        assertTrue(law.enrollableForCollege(0, ""))
+    }
+
     @Test
     fun buildsEnrollAnswerWithSiteFieldNames() {
         val json = SecondClassEnrollAnswer(key = "f_1", value = "张三", title = "姓名").toJson()

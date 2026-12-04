@@ -42,6 +42,61 @@ class WrongBookLogicTest {
         lastWrongAt = lastWrongAt
     )
 
+    // ── 章节筛选 ─────────────────────────────────────────────────────
+
+    private fun chapterEntry(id: String, chapter: String, mastered: Boolean = false) =
+        ReviewDatabase.WrongBookEntry(
+            question = q(id).copy(chapter = chapter),
+            wrongCount = 1, mastered = mastered, streak = 0, dueAt = 0L, lastWrongAt = 0L
+        )
+
+    @Test
+    fun `空章节集合等于全部章节`() {
+        val list = listOf(chapterEntry("a", "第一章"), chapterEntry("b", "第二章"))
+        assertEquals(2, filterWrongByChapter(list, emptySet()).size)
+    }
+
+    @Test
+    fun `按章节筛选只留选中章节`() {
+        val list = listOf(
+            chapterEntry("a", "第一章"),
+            chapterEntry("b", "第二章"),
+            chapterEntry("c", "第一章")
+        )
+        val ids = filterWrongByChapter(list, setOf("第一章")).map { it.question.id }
+        assertEquals(listOf("a", "c"), ids)
+    }
+
+    @Test
+    fun `多选章节时合并结果`() {
+        val list = listOf(
+            chapterEntry("a", "第一章"),
+            chapterEntry("b", "第二章"),
+            chapterEntry("c", "第三章")
+        )
+        val ids = filterWrongByChapter(list, setOf("第一章", "第三章")).map { it.question.id }
+        assertEquals(listOf("a", "c"), ids)
+    }
+
+    @Test
+    fun `空章节名归入未分章并能被筛出来`() {
+        val list = listOf(chapterEntry("a", ""), chapterEntry("b", "第一章"))
+        val ids = filterWrongByChapter(list, setOf(UNCHAPTERED_LABEL)).map { it.question.id }
+        assertEquals(listOf("a"), ids)
+    }
+
+    @Test
+    fun `章节统计只包含有错题的章节`() {
+        val list = listOf(
+            chapterEntry("a", "第一章"),
+            chapterEntry("b", "第一章"),
+            chapterEntry("c", "第二章")
+        )
+        val counts = wrongChapterCounts(list)
+        assertEquals(2, counts.size)
+        assertEquals("第一章" to 2, counts.first())
+    }
+
     // ── 筛选 ─────────────────────────────────────────────────────────
 
     @Test

@@ -55,12 +55,37 @@ class PracticeLaunchCodecTest {
         }
     }
 
-    /** 字段数不对必须拒收：宁可让用户重新开练，也不能错位读出一个错误的练习模式。 */
+    /**
+     * 字段数对不上必须拒收：宁可让用户重新开练，也不能错位读出一个错误的练习模式。
+     *
+     * 当前格式是 9 位（末位是考试抽题数量）。8 位的旧串是**兼容**的（按"全部题目"解），
+     * 所以这里拿 10 位来钉"多出来的脏数据一律拒收"。
+     */
     @Test
-    fun `字段数不足的旧串被拒收`() {
-        val legacyWithSlashedField = listOf("b1", "第一章", "RANDOM", "false", "false", "false", "0", "false", "false")
+    fun `字段数对不上的串被拒收`() {
+        val tooMany = listOf("b1", "第一章", "RANDOM", "false", "false", "false", "0", "false", "0", "false")
             .joinToString("\u001E")
-        assertNull(PracticeLaunch.decode(legacyWithSlashedField))
+        assertNull(PracticeLaunch.decode(tooMany))
+        val tooFew = listOf("b1", "第一章", "RANDOM", "false", "false", "false", "0")
+            .joinToString("\u001E")
+        assertNull(PracticeLaunch.decode(tooFew))
+    }
+
+    /** 8 位旧串（没有抽题数量）仍然能解，抽题数量回落成 0=全部。 */
+    @Test
+    fun `八位旧串兼容并视为全部题目`() {
+        val legacy = listOf("b1", "第一章", "SEQUENTIAL", "false", "false", "false", "0", "false")
+            .joinToString("\u001E")
+        val decoded = PracticeLaunch.decode(legacy)
+        assertTrue(decoded != null)
+        assertEquals(0, decoded!!.questionLimit)
+    }
+
+    /** 考试抽题数量必须原样往返 —— 否则进程重建后会重抽成另一批题。 */
+    @Test
+    fun `考试抽题数量能往返`() {
+        val o = PracticeLaunch(bankId = "b1", durationSeconds = 600, questionLimit = 20)
+        assertEquals(o, PracticeLaunch.decode(o.encode()))
     }
 
     @Test
