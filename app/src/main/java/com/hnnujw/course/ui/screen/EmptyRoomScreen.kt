@@ -39,10 +39,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,6 +123,12 @@ fun EmptyRoomScreen(
     var queryGeneration by remember { mutableStateOf(0) }
     var queryError by remember { mutableStateOf("") }
     var hasQueried by remember { mutableStateOf(false) }
+
+    // 结果卡在「查询条件」整卡下面，一屏放不下：查完不滚过去，用户点完按钮
+    // 屏幕上什么都没变，会以为没响应（踩过）。
+    // 用 positionInParent（结果卡在滚动内容里的偏移）而不是 root 坐标之差：
+    // 后者会被滚动位移与收起页头两次影响，实测会多滚出小半屏。
+    var resultOffsetInParent by remember { mutableStateOf(0f) }
 
     // 校区私有的楼号/节次（`cdjy/cdjy_cxXqjc.html`）。
     // `campusOptionsFor` 是**这份数据属于哪个校区**——没有它就没法判断手上这份能不能用：
@@ -202,6 +211,20 @@ fun EmptyRoomScreen(
 
     LaunchedEffect(school?.id, accountKey) { loadPage() }
 
+    /**
+     * 把「查询结果」滚到视口顶部：查询成功的即时反馈就是结果本身。
+     *
+     * 必须等两帧再滚：结果刚写进 state 时还没重新测量，[scrollState] 的 maxValue
+     * 仍是查询前的旧值，直接滚会被夹到旧上限（实测只滚了三百来像素，结果卡还压在半屏）。
+     */
+    suspend fun scrollToResult() {
+        withFrameNanos { }
+        withFrameNanos { }
+        val target = resultOffsetInParent.toInt()
+        if (target <= 8) return
+        scrollState.animateScrollTo(target.coerceIn(0, scrollState.maxValue))
+    }
+
     suspend fun runQuery() {
         val target = school ?: return
         val invalid = validateQuery(condition)
@@ -221,6 +244,7 @@ fun EmptyRoomScreen(
                     total = result.page.total
                     pageIndex = 1
                     hasQueried = true
+                    scrollToResult()
                 }
             }
             is EmptyRoomClient.QueryResult.NeedLogin -> {
@@ -337,6 +361,7 @@ fun EmptyRoomScreen(
                 )
 
                 ResultCard(
+                    modifier = Modifier.onGloballyPositioned { resultOffsetInParent = it.positionInParent().y },
                     rooms = rooms,
                     total = total,
                     hasQueried = hasQueried,
@@ -764,6 +789,7 @@ private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun ResultCard(
+    modifier: Modifier = Modifier,
     rooms: List<EmptyRoom>,
     total: Int,
     hasQueried: Boolean,
@@ -773,7 +799,7 @@ private fun ResultCard(
     canLoadMore: Boolean,
     onLoadMore: () -> Unit,
 ) {
-    SystemCard {
+    SystemCard(modifier = modifier) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "查询结果",

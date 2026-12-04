@@ -184,9 +184,15 @@ fun DialogHost(state: DialogHostState, modifier: Modifier = Modifier) {
                     modifier.fillMaxSize().onGloballyPositioned { hostSize = it.size; hostOrigin = it.positionInRoot() },
                     contentAlignment = if (bottom) Alignment.BottomCenter else Alignment.Center
                 ) {
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+                    val scrimHidden = dialog.bottomSheet?.scrimSuppressed == true
+                    Box(Modifier.fillMaxSize().graphicsLayer {
+                            alpha = if (scrimHidden) 0f else progress.value.coerceIn(0f, 1f)
+                        }
                         .background(Color.Black.copy(alpha = 0.22f))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                                                // 粒子消散期间这层遮罩已经不可见，也就不能再接点击：
+                        // 否则用户点空白处会再触发一次 dismiss，和正在播的粒子动画抢。
+                        .clickable(enabled = !scrimHidden,
+                            interactionSource = remember { MutableInteractionSource() }, indication = null,
                             onClick = { state.dismiss(dialog.handle) }).clearAndSetSemantics {})
                     Box(
                         Modifier.graphicsLayer {

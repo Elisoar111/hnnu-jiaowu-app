@@ -337,14 +337,17 @@ private fun MessageRow(message: AcademicMessage, onClick: (AcademicMessage) -> U
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (message.read) Spacer(Modifier.width(8.dp)) else Box(
-                Modifier.size(8.dp).padding(top = 6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                // 先 padding 再 size：反过来会让 8dp 的圆点在扣掉 6dp 内边距后只剩一条 8x2 的窄片。
+                Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     message.title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (message.read) FontWeight.Normal else FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
                 val sub = listOfNotNull(
                     message.sender.takeIf { it.isNotBlank() },
@@ -353,9 +356,14 @@ private fun MessageRow(message: AcademicMessage, onClick: (AcademicMessage) -> U
                 if (sub.isNotBlank()) {
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (message.summary.isNotBlank()) {
+                // 站点的 xxbtjc 是「标题简称」，多数时候就是把 xxbt 截断加省略号。
+                // 两段都画出来等于同一句话写了两遍，所以只在简称确实不是标题前缀时才显示。
+                val summary = message.summary.trim()
+                val title = message.title.trim()
+                val shortForm = summary.removeSuffix("...").removeSuffix("…").trim()
+                if (summary.isNotBlank() && !title.startsWith(shortForm)) {
                     Text(
-                        message.summary,
+                        summary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,

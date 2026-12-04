@@ -89,10 +89,20 @@ fun CourseDetailContent(
     val closeWithDissolve: () -> Unit = {
         if (!closing) {
             // 系统开「减少动效」或用户关了粒子特效：直接关，不做装饰动画。
-            if (reduced || !particleEnabled) latestClose() else closing = true
+            if (reduced || !particleEnabled) latestClose() else {
+                // 粒子在透明的 TextureView 上播放；22% 黑色遮罩若继续留到动画结束，
+                // 屏幕就会先暗约 2 秒再突然变亮。
+                sheet.scrimSuppressed = true
+                closing = true
+            }
         }
     }
     SideEffect { sheet.density = density.density; sheet.reducedMotion = reduced }
+    // 粒子消散没能真正触发（例如关闭过程中被取消）时，遮罩要还原 —— 否则弹层会
+    // 停在一个"没有背景色"的半透明状态上。用 SideEffect 而不是 DisposableEffect：
+    // 后者在 closing 由 false→true 时也会先跑一次旧值的 onDispose，把刚设上的
+    // scrimSuppressed 立刻清掉，等于没修。
+    SideEffect { if (!closing) sheet.scrimSuppressed = false }
     val course = ui.course
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wideDetails = maxWidth >= 360.dp && density.fontScale <= 1.2f && course.location.length <= 18

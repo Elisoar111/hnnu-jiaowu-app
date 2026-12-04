@@ -24,6 +24,8 @@ fun shouldDismissScheduleSheet(offset: Float, height: Float, velocity: Float, de
 @Stable
 class ScheduleBottomSheetState {
     var sourceBounds by mutableStateOf<Rect?>(null)
+    /** 粒子消散关闭期间为 true：弹层逻辑上还在，但背后的暗色遮罩要立即撤掉。 */
+    var scrimSuppressed by mutableStateOf(false)
     var offset by mutableFloatStateOf(0f)
         private set
     var height by mutableFloatStateOf(1f)
