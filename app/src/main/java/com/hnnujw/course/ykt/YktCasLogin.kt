@@ -218,8 +218,14 @@ object YktCasLogin {
             }
             val message = when {
                 pageError.isNotEmpty() -> "网络错误：$pageError"
+                lastDid == "failed" && lastBody.isNotBlank() ->
+                    "学校返回：${lastBody.take(80)}（可以改用网页登录）"
+                lastDid == "fillfail" || lastDid == "jserr" ->
+                    "登录页没能填上账号密码（${lastBody.ifBlank { detail }}）"
                 lastDid == "nofield" && detail.isNotEmpty() ->
                     "登录页没有出现账号密码框（$detail）"
+                lastDid == "loading" || lastDid == "waiting" ->
+                    "登录页脚本没有加载完，可能是网络慢（$detail）"
                 detail.isNotEmpty() -> "登录没有完成（$detail）"
                 else -> "登录超时：学校服务器没有返回结果，可以改用网页登录"
             }
@@ -241,13 +247,28 @@ object YktCasLogin {
     }
 
     /**
-     * 单步脚本：读令牌 → 否则填表提交 → 否则报告现场。
+     * 单步脚本：读令牌 → 否则**等登录脚本就绪后**调用页面自己的 `userLogin('login')` → 否则报告现场。
+     *
+     * ## 为什么不能自己填表提交
+     *
+     * 校方 CAS 的密码**不是**明文提交的：`casLoginView.js` 的 `userLogin('login')` 先 `$.ajax`
+     * 把 `AES(密码)` POST 到 `/cas/userLogin` 校验，`success` 且不是首登时才把**密文**写回
+     * `#passwrod` 再 `form.submit()`。所以补 `name` 后直接 `form.submit()`（明文密码）服务端
+     * 一定拒绝，页面只会原样回到登录页 —— 表现就是"卡在这一页直到 75s 超时"。
+     *
+     * 而且 `userLogin` 是 `window.onload → initCasLoginView() → loadJavascript(casLoginView.js)`
+     * 这条链末端才定义的（jQuery 同样是异步加载）。旧脚本在 `onPageFinished` 后 500ms 就动手，
+     * 那时 `userLogin` 还不存在，于是每次都掉进明文表单兜底 —— 注定失败。
+     * 现在：**函数不存在就返回 `did=loading` 什么都不做**，只轮询等待，等到了再点。
      *
      * 返回 `JSON.stringify({url, did, body, access_token, token_type})`：
-     * - `did=submit/js`   已经点过登录（下一步会在新页面上继续读令牌）
-     * - `did=form`        没有 `userLogin()`，补 `name` 后提交了真实表单
-     * - `did=waiting`     本页已提交过，正在等跳转（`__yktSubmitting` 防重复提交）
-     * - `did=nofield`     页面上没有账号密码框（已登录 SSO 直通时属正常，继续等令牌）
+     * - `did=token`/`did=urltoken` 已拿到令牌
+     * - `did=js`      已调用页面 `userLogin('login')`（下一步在新页面上继续读令牌）
+     * - `did=loading` 登录页脚本还没加载完，本轮不动手
+     * - `did=waiting` 已提交，正在等跳转（`__yktSubmitting` 防重复提交）
+     * - `did=retry`   页面弹出了错误提示（`body` 带原文），已清标记准备再试一次
+     * - `did=failed`  重试之后仍被拒，`body` 是服务端原文
+     * - `did=nofield` 页面上没有账号密码框（已登录 SSO 直通时属正常，继续等令牌）
      *
      * 令牌优先从 `sessionStorage` 读（真机实测 `access_token` 只在这里，Cookie 是空的），
      * 再兜底 `localStorage` 与 URL 上的 `synjones-auth` 查询参数。
@@ -288,51 +309,78 @@ object YktCasLogin {
                 }
               } catch (e) { }
               try {
-                function textInput(d) {
-                  return d.getElementById('username')
-                    || d.querySelector('input[name="username"]')
-                    || d.querySelector('input[type="text"]');
+                var jq = window.jQuery;
+                // 关键门禁：登录脚本还没就绪就什么都不做，等下一轮（旧版在这里退化成明文表单）。
+                if (typeof jq === 'undefined' || typeof window.userLogin !== 'function') {
+                  out.did = 'loading';
+                  return JSON.stringify(out);
                 }
-                function passInput(d) {
-                  // 校方把 password 的 id 拼成了 passwrod，两种都认。
-                  return d.getElementById('passwrod')
-                    || d.getElementById('password')
-                    || d.querySelector('input[name="password"]')
-                    || d.querySelector('input[type="password"]');
+                // 校方 userLogin() 是按 **class** 读值的：$('.username').val() / $('.password').val()，
+                // 只写 id 选择器会被它判成"请输入密码！" —— 这就是密码"没传进去"的原因。
+                var u1 = jq('#username'), u2 = jq('.username');
+                var p1 = jq('#passwrod'), p2 = jq('.password'), p3 = jq('#password');
+                if (u1.length + u2.length === 0) u1 = jq('input[name="username"]');
+                if (p1.length + p2.length + p3.length === 0) p1 = jq('input[name="password"]');
+                if (u1.length + u2.length === 0 || p1.length + p2.length + p3.length === 0) {
+                  out.did = 'nofield';
+                  try { out.body = String(jq(document.body).text() || '').slice(0, 200); } catch (e) { }
+                  return JSON.stringify(out);
                 }
-                var d = document, iu = textInput(d), ip = passInput(d);
-                if (iu && ip) {
-                  if (!window.__yktSubmitting) {
-                    window.__yktSubmitting = 1;
-                    iu.value = $user;
-                    ip.value = $pass;
-                    try {
-                      iu.dispatchEvent(new Event('input', { bubbles: true }));
-                      ip.dispatchEvent(new Event('input', { bubbles: true }));
-                      iu.dispatchEvent(new Event('change', { bubbles: true }));
-                      ip.dispatchEvent(new Event('change', { bubbles: true }));
-                    } catch (e) { }
-                    try {
-                      if (typeof userLogin === 'function') { userLogin('login'); out.did = 'js'; return JSON.stringify(out); }
-                    } catch (e) { }
-                    var f = iu.form || ip.form || (iu.closest ? iu.closest('form') : null);
-                    if (f) {
-                      // 原页面这两个框没有 name（就是为了让 JS 自己拼包），
-                      // 补上后浏览器提交会连同 execution / captcha / key / geolocation 一起带上。
-                      iu.setAttribute('name', 'username');
-                      ip.setAttribute('name', 'password');
-                      try { f.submit(); out.did = 'form'; } catch (e) { out.did = 'formfail'; }
-                      return JSON.stringify(out);
-                    }
-                    out.did = 'noform';
+                var msg = '';
+                try { msg = String(jq('.layui-layer-content').text() || '').replace(/\s+/g, ' ').trim(); } catch (e) { }
+                if (msg) {
+                  out.body = msg;
+                  if (!window.__yktRetried) {
+                    // 弹了失败提示：关掉提示、放开标记，下一轮再试一次。
+                    window.__yktRetried = 1;
+                    window.__yktSubmitting = 0;
+                    try { jq('.layui-layer-close').trigger('click'); } catch (e) { }
+                    out.did = 'retry';
                     return JSON.stringify(out);
                   }
+                  out.did = 'failed';
+                  return JSON.stringify(out);
+                }
+                if (window.__yktSubmitting) {
                   out.did = 'waiting';
                   return JSON.stringify(out);
                 }
-              } catch (e) { }
-              out.did = 'nofield';
-              try { out.body = (document.body ? document.body.innerText : '').slice(0, 200); } catch (e) { }
+                window.__yktSubmitting = 1;
+                u1.val($user);
+                u2.val($user);
+                p1.val($pass);
+                p2.val($pass);
+                p3.val($pass);
+                try {
+                  u1.trigger('input'); u2.trigger('input');
+                  p1.trigger('input'); p2.trigger('input');
+                  u1.trigger('change'); u2.trigger('change');
+                  p1.trigger('change'); p2.trigger('change');
+                } catch (e) { }
+                // 写完立刻读回：如果 class 选择器读不到，说明根本没写进页面 ——
+                // 宁可报错，也不要拿空密码去撞服务端（那样只会得到"请输入密码！"）。
+                var gotUser = '', gotPass = '';
+                try { gotUser = String(jq('.username').val() || jq('#username').val() || ''); } catch (e) { }
+                try { gotPass = String(jq('.password').val() || jq('#passwrod').val() || ''); } catch (e) { }
+                if (!gotUser || !gotPass) {
+                  window.__yktSubmitting = 0;
+                  out.did = 'fillfail';
+                  out.body = '账号或密码没有写进登录页';
+                  return JSON.stringify(out);
+                }
+                try {
+                  window.userLogin('login');
+                  out.did = 'js';
+                } catch (e) {
+                  window.__yktSubmitting = 0;
+                  out.did = 'jserr';
+                  out.body = String(e).slice(0, 120);
+                }
+                return JSON.stringify(out);
+              } catch (e) {
+                out.did = 'nofield';
+                out.body = String(e).slice(0, 120);
+              }
               return JSON.stringify(out);
             })()
         """.trimIndent()

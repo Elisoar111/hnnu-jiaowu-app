@@ -366,6 +366,22 @@ fun XuegongScreen(onBack: (() -> Unit)? = null) {
         }
     }
 
+    // 登录框出现时把本机保存的密码填进去。
+    //
+    // token 失效后要重新登录，而这条密码本来就存在本机（AndroidKeyStore 加密），再让用户
+    // 对着空白框敲一遍同一个密码，既容易打错，也看不出"其实密码还在"。
+    // 三种情况不填：已经有 token；用户已经动过输入框；上一次就是这条密码被服务端拒了
+    // （那时要的是新密码，把被拒的旧密码再填一遍只会让他再撞一次）。
+    // 主动「退出学工登录」会走 clearAccount 连密码一起删掉，所以退出后不会再被填回来。
+    LaunchedEffect(token, accountKey) {
+        if (token.isNotBlank() || password.isNotEmpty() || passwordRejected) return@LaunchedEffect
+        if (!XuegongStore.hasPassword(context, accountKey)) return@LaunchedEffect
+        val saved = withContext(Dispatchers.IO) {
+            XuegongStore.loadPassword(context, accountKey)
+        }.orEmpty()
+        if (saved.isNotEmpty() && password.isEmpty()) password = saved
+    }
+
     // 进来就有 token 就直接拉数据；只有 token 但存过密码时先静默续期一次
     LaunchedEffect(accountKey) {
         val saved = XuegongStore.token(context, accountKey)
