@@ -98,6 +98,23 @@ tmp.txt
 # Test screenshots & debug artifacts
 /test-screenshots/
 
+# 抓站点接口时留下的 Chrome 探针 profile 与页面 dump。都是一次性调查产物：
+# 里面全是 cookie、扩展缓存和抓下来的原始 HTML，既不该入库也不该被 review 到。
+.chrome-yooc/
+.probe-chrome/
+.probe-chrome-ext/
+.probe-chrome-ext2/
+.probe-chrome-ext3/
+.probe-ext/
+.probe-shots/
+.yooc/
+yooc_tiku/
+docs/二课网页手机化截图/
+docs/.probe-*.json
+docs/.api-signals.json
+docs/.purpose-map.json
+
+
 # Documentation & Tools (not needed in repo)
 api.md
 使用教程.html
