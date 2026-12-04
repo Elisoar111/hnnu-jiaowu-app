@@ -100,6 +100,93 @@ enum class SecondClassActivityPhase(val label: String) {
     }
 }
 
+// ── 活动综合状态（报名态 × 时间阶段）──────────────────────────────────────
+
+/**
+ * 卡片和详情页上显示的**活动状态**：把「我的报名状态」和「活动时间阶段」
+ * 合成一个用户能直接读懂的结果。
+ *
+ * 为什么不再单用 [SecondClassEnrollState]：那个枚举只回答"我报没报上"，
+ * 报上了之后"活动还没开始 / 正在开 / 已经结束"完全看不出来；
+ * 已报名清单里十几条活动全长一个"已报名"，等于没有状态。
+ *
+ * 也不依赖服务端的 `status` 数字（没有权威取值表），阶段一律按起止时间现算，
+ * 只有 `status` 明确是 11/12 时才额外认定"已结束"（对齐网页端的分组口径）。
+ */
+enum class SecondClassActivityStatus(val label: String) {
+    /** 未报名，报名窗口开着且没满 —— 可以报名。 */
+    Enrolling("报名中"),
+
+    /** 未报名，报名还没开始。 */
+    EnrollNotStarted("报名未开始"),
+
+    /** 未报名，报名窗口已过。 */
+    EnrollEnded("报名已截止"),
+
+    /** 未报名，名额已满。 */
+    QuotaFull("名额已满"),
+
+    /** 已提交报名，等待审核。 */
+    Pending("审核中"),
+
+    /** 报名被驳回。 */
+    EnrollRejected("已驳回"),
+
+    /** 主动取消过报名。 */
+    Canceled("已取消"),
+
+    /** 报名通过，活动还没开始。 */
+    WaitingStart("待开始"),
+
+    /** 报名通过，活动正在进行（该签到/签退了）。 */
+    Running("进行中"),
+
+    /** 报名通过，活动已结束（可以看学时）。 */
+    Ended("已结束"),
+
+    /** 报名通过，但起止时间缺失，只能显示"已报名"。 */
+    Approved("已报名"),
+
+    Unknown("状态未知"),
+    ;
+
+    /** 我在这条活动里已经报上名（含已结束）。 */
+    val isEnrolled: Boolean get() = this == WaitingStart || this == Running || this == Ended || this == Approved
+
+    /** 现在点一下就能报名（含驳回/取消后的重新报名在界面层另行判断）。 */
+    val canEnrollNow: Boolean get() = this == Enrolling
+}
+
+/**
+ * 「我的活动」分组用的六段阶段（站点那边也是这六段：待报名 / 报名中 / 待开始 / 进行中 / 已结束 / 已取消）。
+ *
+ * 与 [SecondClassActivityStatus] 的分工：那个是**卡片角标**的综合状态（掺了「名额已满 / 审核中 /
+ * 报名未开始」这些报名侧的细节，同一个活动会出现十几种角标）；这里是**清单分组**，只按活动走到哪一步
+ * 归一段，一段一个桶，条数才有意义。
+ *
+ * 与 [SecondClassActivityStage.stageOf] 一致：服务端 `status` 4/5/6/7/8-12 直接对应前四段与「已结束」，
+ * 其余码（0/1/3 等含义不明）退回按起止时间现算。
+ */
+enum class SecondClassActivityStage(val label: String) {
+    /** 还没到报名时间（status = 4）。 */
+    PendingEnroll("待报名"),
+
+    /** 报名窗口开着（status = 5）。 */
+    Enrolling("报名中"),
+
+    /** 报上了，活动还没开始（status = 6）。 */
+    WaitingStart("待开始"),
+
+    /** 活动正在进行（status = 7）。 */
+    Running("进行中"),
+
+    /** 活动已结束（status >= 8，12 = 完结归档）。 */
+    Ended("已结束"),
+
+    /** 我取消过报名。 */
+    Canceled("已取消"),
+}
+
 // ── 活动（列表项 / 我的活动项）────────────────────────────────────────────
 
 /** 活动列表里的一条。列表接口与「我的活动」接口返回的形状一致。 */
@@ -149,6 +236,14 @@ data class SecondClassActivity(
      * 旧接口没有此字段时为空串 —— 按「不限院系」放行（宁多显示，不把列表筛空）。
      */
     val collegeLimit: String = "",
+    /**
+     * 是否开启了签到（列表接口带 `signSwitch` 时才有值，0 = 未开启）。
+     *
+     * 「我的活动」卡片靠它区分「这个活动不需要签到」和「需要签到但我还没签」：
+     * 没有它，未签到的人只能靠翻签到记录去猜，卡片上不敢标「未签到」。
+     * 缺省 0（老接口没这个字段）→ 当作不需要签到，宁可不标也不误标。
+     */
+    val signSwitch: Int = 0,
 ) {
     /** 我在这个活动里的报名状态。 */
     val enrollState: SecondClassEnrollState get() = enrollStateOf(applyStatus, cancelStatus)
@@ -162,14 +257,61 @@ data class SecondClassActivity(
         get() = peopleLimit > 0 && joinMemberCount >= peopleLimit
 
     /** 网页端「我的活动」把 status 11/12 归为已结束，其余为进行中。 */
+    /**
+     * 服务端阶段码是否表示已结束。
+     *
+     * 站点实测（2026-12-04 真账号）：4 待报名 / 5 报名中 / 6 待开始 / 7 进行中 /
+     * **8–12 已结束**（12 = 完结归档）；「已结束」tab 传的正是 `8,9,10,11,12`。
+     * 早先只认 11/12，靠结束时间兜底才没出错。
+     */
     val endedByStatus: Boolean
-        get() = status == 11 || status == 12
+        get() = status >= 8
+
+    /**
+     * 这条活动落在「我的活动」的哪一段（分组依据，见 [SecondClassActivityStage]）。
+     *
+     * 优先用服务端 `status`：站点实测（2026-12-04 真账号）4 待报名 / 5 报名中 / 6 待开始 /
+     * 7 进行中 / 8–12 已结束；「我的活动」列表传的 status 正是 `1,3,4,5,6,7,8,9,10,11,12`。
+     * `1` 和 `3` 的含义没有权威取值表（站点前端也没有把它们单独分组），落到 `else` 分支按起止时间现算，
+     * 算不出来一律算「报名中」—— 宁可放进最活跃的一段让人看到，也不要悄悄塞进「已结束」里沉底。
+     *
+     * [cancelStatus] 非空表示我取消过，直接归「已取消」。
+     */
+    fun stageOf(now: Long): SecondClassActivityStage = when {
+        cancelStatus != null -> SecondClassActivityStage.Canceled
+        status == 4 -> SecondClassActivityStage.PendingEnroll
+        status == 5 -> SecondClassActivityStage.Enrolling
+        status == 6 -> SecondClassActivityStage.WaitingStart
+        status == 7 -> SecondClassActivityStage.Running
+        status >= 8 -> SecondClassActivityStage.Ended
+        else -> when (statusOf(now)) {
+            SecondClassActivityStatus.Ended -> SecondClassActivityStage.Ended
+            // 起止时间缺失时 statusOf 只会给 Approved，落到「待开始」是最不容易误报的一段
+            SecondClassActivityStatus.WaitingStart,
+            SecondClassActivityStatus.Approved,
+            -> SecondClassActivityStage.WaitingStart
+            SecondClassActivityStatus.Running -> SecondClassActivityStage.Running
+            else -> SecondClassActivityStage.Enrolling
+        }
+    }
 
     /** 已到手的学时（积分）：优先用服务端发的 [grantHours]，没发过就按活动标称 [hours]。 */
     val earnedHours: Double
         get() = if (grantHours > 0) grantHours else hours
 
     fun phaseOf(now: Long): SecondClassActivityPhase = SecondClassActivityPhase.of(startTime, endTime, now)
+
+    /** 卡片角标显示的综合状态（报名态 + 时间阶段，见 [SecondClassActivityStatus]）。 */
+    fun statusOf(now: Long): SecondClassActivityStatus = secondClassStatusOf(
+        enrollState = enrollState,
+        enrollStartTime = enrollStartTime,
+        enrollEndTime = enrollEndTime,
+        startTime = startTime,
+        endTime = endTime,
+        full = isFull,
+        endedByServer = endedByStatus,
+        now = now,
+    )
 
     /**
      * 报名窗口是否**已经截止**。`enrollEndTime` 缺省（0）表示不限期，视作未截止。
@@ -181,20 +323,33 @@ data class SecondClassActivity(
     fun enrollmentEndedOf(now: Long): Boolean = enrollEndTime > 0L && now > enrollEndTime
 
     /**
-     * 这个活动是否对「我所在院系」开放报名（活动中心「本院系可报」筛选的唯一判据）。
+     * 这个活动是否属于「我所在院系」的视野（活动中心「本院系可报」筛选的唯一判据）。
      *
-     * 语义严格照抄站点后端（`collegeLimit` 是活动的原始院系配置）：
-     * - **不限院系**（`""` / `"0"`）→ 一律放行；
-     * - **有院系列表** → 我所在的院系 id 命中列表才放行。
+     * 两道判据，缺一不可：
+     * 1. **主办单位**是别的学院（[organizationName] 以「学院」结尾且不等于本人院系名）→ 排除。
+     * 2. **院系限制** [collegeLimit] 显式列了院系 id 列表 → 本人的 id 必须命中。
      *
-     * 两个刻意的兜底，都是「宁可多显示、不可筛空」：
-     * - [myCollegeId] <= 0（还没拿到本人院系，比如二课没绑定 / 接口失败）→ 一律放行，
-     *   否则开关一开整个列表会变空，用户以为是「真没活动」；
-     * - 列表里的项解析不出数字 → 跳过该项，不影响其它项判定。
+     * 为什么必须加第 1 条：站点实测（2026-12-03，collegeId=7 金融与数学学院）
+     * `/page/activity/list` 里 `collegeLimit="0"`（对全校开放）的活动有大量是**别的学院办的**
+     * —— 法学院、化学与材料工程学院、文学与传播学院、马克思主义学院 …。
+     * 只按 `collegeLimit` 放行，这些活动就全留在列表里，用户看到的就是
+     * 「筛了本院系却混进其它学院的活动」。
+     *
+     * 只认「学院」结尾的主办单位：图书馆 / 校团委 / 各类社团是校级单位，
+     * 不属于「其它学院」，照常显示（把它们一起筛掉等于把全校活动删光）。
+     *
+     * 兜底原则仍是「宁可多显示、不可筛空」：
+     * - [myCollegeId] <= 0 **且** [myCollegeName] 为空（二课没绑定 / 接口失败）→ 一律放行；
+     * - `collegeLimit` 里解析不出数字的项跳过，不影响其它项判定。
      *
      * @param myCollegeId 本人院系 id，来自二课 `/student/achievement/detail` 的 `user.collegeId`。
+     * @param myCollegeName 本人院系名，同接口的 `user.collegeName`；空串 = 不做主办单位判定。
      */
-    fun enrollableForCollege(myCollegeId: Int): Boolean {
+    fun enrollableForCollege(myCollegeId: Int, myCollegeName: String = ""): Boolean {
+        val mine = myCollegeName.trim()
+        if (myCollegeId <= 0 && mine.isEmpty()) return true
+        val host = organizationName.trim()
+        if (mine.isNotEmpty() && host.endsWith("学院") && host != mine) return false
         val raw = collegeLimit.trim()
         if (raw.isEmpty() || raw == "0") return true
         if (myCollegeId <= 0) return true
@@ -292,12 +447,31 @@ data class SecondClassActivityDetail(
     val longitude: Double = 0.0,
     /** 活动是否配置了需要采集的材料。 */
     val isHaveCollect: Boolean = false,
+    /**
+     * 是否需要「交作业」：站点详情接口的 `isSubmitWork`。
+     *
+     * 实测取值 **1 = 需要交作业，2 = 不需要**（列表接口的 `isPostHomework` 与它不等价，
+     * 只能以详情为准）。0 是缺省值，按"不需要"处理。
+     */
+    val isSubmitWork: Int = 0,
     /** 活动附件（通知、报名表、说明文档…）。站点字段是 `attachment[]`。 */
     val attachments: List<SecondClassAttachment> = emptyList(),
 ) {
     val enrollState: SecondClassEnrollState get() = enrollStateOf(applyStatus, cancelStatus)
 
     fun phaseOf(now: Long): SecondClassActivityPhase = SecondClassActivityPhase.of(startTime, endTime, now)
+
+    /** 详情页头部显示的综合状态（报名态 + 时间阶段，见 [SecondClassActivityStatus]）。 */
+    fun statusOf(now: Long): SecondClassActivityStatus = secondClassStatusOf(
+        enrollState = enrollState,
+        enrollStartTime = enrollStartTime,
+        enrollEndTime = enrollEndTime,
+        startTime = startTime,
+        endTime = endTime,
+        full = (quotaProgress ?: 0f) >= 1f,
+        endedByServer = status >= 8,
+        now = now,
+    )
 
     /**
      * 是否支持"二维码 / 扫码"这一路签到。
@@ -321,7 +495,79 @@ data class SecondClassActivityDetail(
         enrollEndTime > 0L && now > enrollEndTime -> false
         else -> true
     }
+
+    /** 活动是否要求交作业（详情 `isSubmitWork == 1`）。 */
+    val requiresWork: Boolean get() = isSubmitWork == 1
+
+    /**
+     * 报名条件，摊平成「标签 → 值」，界面直接逐行显示。
+     *
+     * 只翻译接口真的给了的维度：年级 [gradeList]、院系 [collegeList]、性别 [genderLimit]。
+     * 站点**没有**「政治面貌」这类字段，这里也不凭空造一行。
+     * [genderLimit] 的编码含义（0 不限 / 1 男 / 2 女）是 App 侧按站点表单惯例推断的，
+     * 仓库里没有可复核的实测记录；只映射 1、2，其它码一律不显示，避免指错方向。
+     * 三者全空返回空表 → 界面整块不渲染：接口分不清「不限」和「没给」，
+     * 给每个活动都挂一张空条件卡只是噪声。
+     */
+    fun enrollConditions(): List<Pair<String, String>> = buildList {
+        readableCondition("年级", gradeList)?.let(::add)
+        readableCondition("院系", collegeList)?.let(::add)
+        when (genderLimit) {
+            1 -> add("性别" to "限男生")
+            2 -> add("性别" to "限女生")
+        }
+    }
+
+    /**
+     * 年级 / 院系列表项的清洗。
+     *
+     * 接口给的**不是**纯文本，而是对象序列化后的字符串，实测形如 `{"name":"金融与数学学院"}`；
+     * 也见过纯文本形态（老活动）。直接 joinToString 会把 `{"name":…}` 原样贴到界面上，
+     * 所以这里取 `name` 的值再拼；一个名字都取不到时退回原文，宁可难看也别把条件丢了。
+     */
+    private fun readableCondition(label: String, raw: List<String>): Pair<String, String>? {
+        val names = raw.mapNotNull(::conditionItemName)
+        val shown = names.ifEmpty { raw.map { it.trim() }.filter { it.isNotEmpty() } }
+        return if (shown.isEmpty()) null else label to shown.distinct().joinToString("、")
+    }
 }
+
+/**
+ * 从年级 / 院系列表项里取名字：`{"name":"金融与数学学院"}` → `金融与数学学院`。
+ *
+ * 纯文本项原样返回；取不到返回 null（交给调用方退回原文）。
+ * 没上 org.json：这里只是从一个已知形状的字符串里摘字段，为它引入解析器反而多一层失败可能。
+ */
+private fun conditionItemName(item: String): String? {
+    val text = item.trim()
+    if (text.isEmpty()) return null
+    if (!text.startsWith("{")) return text
+    val key = "\"name\""
+    val at = text.indexOf(key)
+    if (at < 0) return null
+    val colon = text.indexOf(':', at + key.length)
+    if (colon < 0) return null
+    val start = text.indexOf('"', colon + 1)
+    if (start < 0) return null
+    val end = text.indexOf('"', start + 1)
+    if (end < 0) return null
+    return text.substring(start + 1, end).takeIf { it.isNotBlank() }
+}
+
+/**
+ * 我在某个活动里**已经提交**的作业。
+ *
+ * 站点 `GET /activity/query/work_3_0_1` 在未提交时返回 `code=10002, msg=还未提交作业`，
+ * 客户端把这种情况收敛成 `null`（见 [SecondClassroomClient.activityWork]），
+ * 所以"有对象 = 已交、null = 未交"，不需要额外的状态位。
+ */
+data class SecondClassActivityWork(
+    val activityId: Int = 0,
+    /** 作业正文（站点限制 300 字）。 */
+    val introduce: String = "",
+    /** 已提交的附件，字段与申报材料完全一致，直接复用那套模型。 */
+    val attachments: List<SecondClassDeclareMaterial> = emptyList(),
+)
 
 // ── 报名材料字段 ──────────────────────────────────────────────────────────
 
@@ -689,6 +935,51 @@ object SecondClassScanCodec {
  * `cancelStatus` 非 null 时一律是"已取消"。
  * 未知取值 → [SecondClassEnrollState.Unknown]（界面据此禁用报名按钮）。
  */
+/**
+ * 合成 [SecondClassActivityStatus] 的唯一实现，列表项与详情共用，避免两处口径漂移。
+ *
+ * 判定优先级：报名态优先（待审核/驳回/取消是确定事实），已通过再看时间阶段；
+ * 未报名时才轮到报名窗口和名额。服务端 `status` 的取值表已实测确认：
+ * 4 待报名 / 5 报名中 / 6 待开始 / 7 进行中 / 8–12 已结束（12 = 完结归档），
+ * 所以 `status >= 8` 即可判已结束；其余阶段按起止时间现算，两边互为兜底。
+ *
+ * @param endedByServer 服务端 `status` 是否表示已结束（`>= 8`）。
+ * @param full          名额是否已满（限 0 名时不算满）。
+ */
+internal fun secondClassStatusOf(
+    enrollState: SecondClassEnrollState,
+    enrollStartTime: Long,
+    enrollEndTime: Long,
+    startTime: Long,
+    endTime: Long,
+    full: Boolean,
+    endedByServer: Boolean,
+    now: Long,
+): SecondClassActivityStatus {
+    val phase = SecondClassActivityPhase.of(startTime, endTime, now)
+    val ended = endedByServer || phase == SecondClassActivityPhase.Ended
+    return when (enrollState) {
+        SecondClassEnrollState.Pending -> SecondClassActivityStatus.Pending
+        SecondClassEnrollState.Rejected -> SecondClassActivityStatus.EnrollRejected
+        SecondClassEnrollState.Canceled -> SecondClassActivityStatus.Canceled
+        SecondClassEnrollState.Unknown -> SecondClassActivityStatus.Unknown
+        SecondClassEnrollState.Approved -> when {
+            ended -> SecondClassActivityStatus.Ended
+            phase == SecondClassActivityPhase.Running -> SecondClassActivityStatus.Running
+            phase == SecondClassActivityPhase.NotStarted -> SecondClassActivityStatus.WaitingStart
+            else -> SecondClassActivityStatus.Approved
+        }
+        SecondClassEnrollState.NotEnrolled -> when {
+            ended -> SecondClassActivityStatus.Ended
+            enrollStartTime > 0L && now < enrollStartTime -> SecondClassActivityStatus.EnrollNotStarted
+            enrollEndTime > 0L && now > enrollEndTime -> SecondClassActivityStatus.EnrollEnded
+            full -> SecondClassActivityStatus.QuotaFull
+            else -> SecondClassActivityStatus.Enrolling
+        }
+    }
+}
+/* 活动综合状态合成完毕。 */
+
 internal fun enrollStateOf(applyStatus: Int, cancelStatus: Int?): SecondClassEnrollState {
     if (cancelStatus != null) return SecondClassEnrollState.Canceled
     return when (applyStatus) {

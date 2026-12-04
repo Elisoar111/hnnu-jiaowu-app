@@ -221,14 +221,22 @@ fun SecondClassTranscriptScreen(
                             modules = ui.snapshot.modules,
                             modifier = Modifier.moduleEntrance(2)
                         )
+                        // 雷达图放在表头下面、模块条之前：先给一眼"哪一维瘸腿"，
+                        // 下面的条目再给具体数字。顶点不足 3 个时整块不渲染。
+                        if (ui.snapshot.modules.count { it.required > 0.0 } >= 3) {
+                            ModuleRadarCard(
+                                modules = ui.snapshot.modules,
+                                modifier = Modifier.moduleEntrance(3)
+                            )
+                        }
                         ModulesSection(
                             ui.snapshot.modules,
                             ui.snapshot.profile,
-                            modifier = Modifier.moduleEntrance(3)
+                            modifier = Modifier.moduleEntrance(4)
                         )
                         RankSection(
                             ui = ui,
-                            modifier = Modifier.moduleEntrance(4),
+                            modifier = Modifier.moduleEntrance(5),
                             onLevelSelect = onLevelSelect,
                             onShowClassRankChange = onShowClassRankChange
                         )

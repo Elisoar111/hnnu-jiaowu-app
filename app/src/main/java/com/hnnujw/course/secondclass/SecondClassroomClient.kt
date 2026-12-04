@@ -132,6 +132,38 @@ class SecondClassroomClient(
     }
 
     /**
+     * 分类达标要求（成绩单「分类与学期统计」顶部达标卡用）。
+     *
+     * `GET /student/user/transcript`：params 必须带 `scoreStatus`，空串表示不筛选；
+     * 缺这个字段站点会提示参数错误。返回的 `data` 是**扁平数组**，一行一条要求，
+     * `minHours/minScore` 是要求、`rtHours/rtScore` 是已得。
+     *
+     * 分页默认一次拉 50 条：实测只有 7 条，翻页纯属浪费请求。
+     */
+    suspend fun transcript(
+        token: String,
+        pageNum: Int = 1,
+        pageSize: Int = 50,
+    ): List<SecondClassCreditStandard> {
+        val params = JSONObject()
+            .put("pageNum", pageNum)
+            .put("pageSize", pageSize)
+            .put("scoreStatus", "")
+        return get("/student/user/transcript", params, token).dataArray().mapItems { row ->
+            SecondClassCreditStandard(
+                type = row.text("type"),
+                name = row.text("name"),
+                classifyName = row.text("classifyName"),
+                requiredHours = row.optDouble("minHours", 0.0),
+                requiredScore = row.optDouble("minScore", 0.0),
+                hours = row.optDouble("rtHours", 0.0),
+                score = row.optDouble("rtScore", 0.0),
+                qualified = row.optInt("isQualified", 0) == 1,
+            )
+        }.filter { it.displayName.isNotBlank() }
+    }
+
+    /**
      * 指定层级的**完整**榜单 + 我的名次。
      *
      * ## 为什么要翻页，而不是一次 pageSize=20 了事
@@ -708,6 +740,57 @@ class SecondClassroomClient(
         return payload.optJSONObject("data")?.opt("id").asInt()
     }
 
+    /**
+     * 查看我在某活动里提交的作业：`GET /activity/query/work_3_0_1`。
+     *
+     * 未提交时站点返回 `code=10002 / msg=还未提交作业`（HTTP 200），
+     * 这不是错误，而是"还没有作业"这一正常状态 —— 直接返回 `null`，
+     * 让上层按"可提交"渲染，别把它当失败弹红条。
+     */
+    suspend fun activityWork(token: String, activityId: Int): SecondClassActivityWork? {
+        val json = try {
+            get("/activity/query/work_3_0_1", JSONObject().put("activityId", activityId), token)
+        } catch (e: SecondClassException) {
+            val msg = e.message.orEmpty()
+            if (msg.contains("未提交") || msg.contains("没有作业") || msg.contains("作业不存在")) return null
+            throw e
+        }
+        val data = json.optJSONObject("data") ?: return null
+        return SecondClassActivityWork(
+            activityId = data.opt("activityId").asInt().takeIf { it > 0 } ?: activityId,
+            introduce = data.text("introduce"),
+            attachments = data.optJSONArray("attachment").mapItems { item ->
+                SecondClassDeclareMaterial(
+                    url = item.text("url"),
+                    name = item.text("name"),
+                    size = item.opt("size").asLong(),
+                    type = item.opt("type").asInt(),
+                )
+            }.filter { it.url.isNotBlank() },
+        )
+    }
+
+    /**
+     * 提交/修改作业：`POST /activity/submit/work_3_0_1`。
+     *
+     * 载荷与站点 chunk345 完全一致：`{activityId, introduce, attachment:[{id:0,url,name,size,type}]}`；
+     * 重复提交即"修改作业"（站点复用同一个接口覆盖）。
+     */
+    suspend fun submitActivityWork(
+        token: String,
+        activityId: Int,
+        introduce: String,
+        attachments: List<SecondClassDeclareMaterial>,
+    ) {
+        val arr = JSONArray()
+        attachments.forEach { arr.put(it.toJson()) }
+        val body = JSONObject()
+            .put("activityId", activityId)
+            .put("introduce", introduce)
+            .put("attachment", arr)
+        post("/activity/submit/work_3_0_1", body, token)
+    }
+
     /** 关联活动搜索（站点申请页 `GET /activity/search/list?searchName=`）。 */
     suspend fun searchRelateActivities(token: String, keyword: String): List<SecondClassActivity> {
         if (keyword.isBlank()) return emptyList()
@@ -903,6 +986,8 @@ class SecondClassroomClient(
         // 院系限制："0"/缺省 = 不限院系，其余是逗号分隔的院系 id 列表。
         // 这是「本院系可报」筛选的唯一依据（isAbleEnroll 是复合判定，不能拿来筛院系）。
         collegeLimit = text("collegeLimit"),
+        // 是否开了签到；缺省 0（视为不需要签到），见 SecondClassActivity.signSwitch
+        signSwitch = opt("signSwitch").asInt(),
     )
 
     private fun JSONObject.toActivityDetail(fallbackId: Int): SecondClassActivityDetail {
@@ -942,6 +1027,7 @@ class SecondClassroomClient(
             latitude = optDouble("latitude", 0.0),
             longitude = optDouble("longitude", 0.0),
             isHaveCollect = bool("isHaveCollect"),
+            isSubmitWork = opt("isSubmitWork").asInt(),
             attachments = optJSONArray("attachment").mapItems { item ->
                 SecondClassAttachment(
                     name = item.text("name"),

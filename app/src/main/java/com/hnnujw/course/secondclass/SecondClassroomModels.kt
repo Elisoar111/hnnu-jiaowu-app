@@ -63,6 +63,55 @@ data class SecondClassModule(
     val progress: Float? get() = if (required > 0.0) (mine / required).toFloat().coerceIn(0f, 1f) else null
 }
 
+/**
+ * 学校成绩单口径的一条「分类达标」要求（`GET /student/user/transcript` 的一行）。
+ *
+ * 与 [SecondClassModule] 的区别：模块是站点首页给的「我的值 / 全校参考值」两个数；
+ * 这里是学校正式成绩单 —— 同时给学时与折算积分两套要求，并且带 `isQualified`
+ * 这个**服务端结论**。
+ *
+ * 实测（2026-12）7 行：`{type:"必修", name:"必修", classifyName:"思想政治素养",
+ * minHours:10, minScore:0, rtHours:11, rtScore:2.2, isQualified:1}`。
+ * 注意 `minScore` 普遍为 0，真正常用的是 `minHours`；两者都为 0 表示该项无下限。
+ */
+data class SecondClassCreditStandard(
+    /** 要求类型：必修 / 选修 / 实践…… 站点原样返回。 */
+    val type: String,
+    /** 要求名称；通常与 [type] 相同，界面上优先显示 [classifyName]。 */
+    val name: String,
+    /** 所属分类（如「思想政治素养」）。 */
+    val classifyName: String,
+    /** 要求学时；0 = 无下限。 */
+    val requiredHours: Double,
+    /** 要求折算积分；0 = 无下限。 */
+    val requiredScore: Double,
+    /** 已获学时。 */
+    val hours: Double,
+    /** 已获折算积分。 */
+    val score: Double,
+    /** 服务端结论：是否达标。 */
+    val qualified: Boolean,
+) {
+    /**
+     * 0..1 的进度；优先按学时算，只有积分要求时按积分算，都没有则 null（不画进度条）。
+     *
+     * ⚠️ 进度条只表示「差多远」，达标与否一律看 [qualified]：站点对学时/积分的
+     * 舍入规则不可见，客户端自己比大小会出现「数字够了却未达标」。
+     */
+    val progress: Float?
+        get() = when {
+            requiredHours > 0.0 -> (hours / requiredHours).toFloat().coerceIn(0f, 1f)
+            requiredScore > 0.0 -> (score / requiredScore).toFloat().coerceIn(0f, 1f)
+            else -> null
+        }
+
+    /** 还差多少学时；已达标或无下限时为 0。 */
+    val gapHours: Double get() = (requiredHours - hours).coerceAtLeast(0.0)
+
+    /** 界面主标题：分类比 name 更有信息量，空时逐级退回。 */
+    val displayName: String get() = classifyName.ifBlank { name.ifBlank { type } }
+}
+
 /** 排行榜里的一行。 */
 data class SecondClassRankEntry(
     /**

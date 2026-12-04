@@ -19,6 +19,7 @@ import com.hnnujw.course.secondclass.SecondClassDeepLinkNavigation
 import com.hnnujw.course.secondclass.SecondClassScanCodec
 import com.hnnujw.course.secondclass.SecondClassScanPayload
 import com.hnnujw.course.secondclass.SecondClassActivitySort
+import com.hnnujw.course.secondclass.SecondClassActivityStatus
 import com.hnnujw.course.secondclass.SecondClassEnrollAnswer
 import com.hnnujw.course.secondclass.SecondClassException
 import com.hnnujw.course.secondclass.SecondClassroomClient
@@ -99,7 +100,9 @@ fun SecondClassActivityCenterRoute(
 
     // ── 本人院系（活动中心「本院系可报」筛选用）────────────────────────────
     //
-    // 刻意**不常驻请求**：只有用户真的打开那个筛选开关时才拉一次（[ensureCollegeInfo]）。
+    // 进页就先拉一次（[ensureCollegeInfo]），同一会话内复用。
+    // 早先是"打开筛选开关才请求"，结果开关刚打开那一瞬间 collegeId 还是 0、兜底是一律放行，
+    // 用户看到的就是「筛了本院系却混进别的学院」—— 现在提前拉，开关一开就已经有判据。
     // 教务侧拿不到院系 —— `CourseParser` 只解析姓名与学号；本人院系唯一来源是二课
     // `/student/achievement/detail` 的 `user.collegeId` / `user.collegeName`。
     var myCollegeId by remember { mutableIntStateOf(0) }
@@ -113,6 +116,10 @@ fun SecondClassActivityCenterRoute(
     // ── 申报（/service/declare，1.2.5）────────────────────────────────────
     /** 「申报 · 填报页」状态；null = 没开。必须先于下面的选图 launcher 声明（局部值不能前向引用）。 */
     var declareForm by remember { mutableStateOf<com.hnnujw.course.ui.screen.SecondClassDeclareFormUi?>(null) }
+
+    // ── 交作业（站点 /activity/submit/work_3_0_1）──────────────────────────
+    /** 「交作业 · 填报页」状态；null = 没开。与 declareForm 同理，必须先于选图 launcher 声明。 */
+    var workForm by remember { mutableStateOf<com.hnnujw.course.ui.screen.SecondClassWorkFormUi?>(null) }
 
     /**
      * 列表类请求失败。**不能按「详情是否打开」来分流**：那样详情开着时列表请求失败会把错误
@@ -130,6 +137,35 @@ fun SecondClassActivityCenterRoute(
             // 会话过期 = 凭据已被 store 清掉，再点刷新也没用，得让用户重新绑定
             needBind = (e as? SecondClassException)?.sessionExpired == true,
         )
+    }
+
+    /**
+     * 拉「已取消」的报名清单（站点 `/activity/my-cancel-list`）。
+     *
+     * 为什么单开一次请求：`/activity/my-list` 的 `status` 是**活动阶段码**（4/5/6/7/8–12），
+     * 已取消的报名在那边根本不出现；站点也是把它做成独立 tab。只拉第一页 ——
+     * 取消记录是个"考古"清单，不值得再写一套翻页游标。
+     */
+    fun loadCanceled() {
+        if (ui.myCanceledLoading || ui.myCanceledLoaded) return
+        val c = client ?: return
+        scope.launch {
+            ui = ui.copy(myCanceledLoading = true)
+            try {
+                val token = SecondClassroomStore.token(context, accountKey)
+                if (token.isBlank()) {
+                    ui = ui.copy(myCanceledLoading = false)
+                    return@launch
+                }
+                val page = withContext(Dispatchers.IO) { c.myCanceledActivities(token, pageNum = 1) }
+                ui = ui.copy(myCanceled = page.items, myCanceledLoaded = true, myCanceledLoading = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ui = ui.copy(myCanceledLoading = false)
+                failList(e)
+            }
+        }
     }
 
     /** 详情类请求（拉详情 / 报名 / 取消 / 扫码）失败：错误写进详情页；详情页没开时兜底成 Toast。 */
@@ -179,6 +215,12 @@ fun SecondClassActivityCenterRoute(
                 collegeLoading = false
             }
         }
+    }
+
+    // 进页即取本人院系（只取一次，失败也只在 logcat 留一行）：筛选开关"随时可开"，
+    // 不能等到用户真的打开它才去请求 —— 那一瞬间还没有判据，筛选等于没筛。
+    LaunchedEffect(client != null) {
+        if (client != null) ensureCollegeInfo()
     }
 
     // ── 扫码入口（顶栏 / 详情页按钮共用）───────────────────────────────────
@@ -263,6 +305,69 @@ fun SecondClassActivityCenterRoute(
             } catch (e: Exception) {
                 val message = SecondClassroomStore.handleFailure(context, accountKey, e)
                 declareForm = declareForm?.copy(uploading = false, error = message)
+            }
+        }
+    }
+
+    // ── 作业附件选文件（同一个 /import/upload/image 直传接口）──────────────
+    //
+    // 站点允许的附件不止图片（doc/xls/pdf 都收），所以这里用 "*/*" 而不是 "image/*"；
+    // 上传接口是图片网关，doc/xls/pdf 同样能过（站点自己也是走这一个接口）。
+    val workAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val c = client ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        val form = workForm ?: return@rememberLauncherForActivityResult
+        if (form.uploading || form.submitting) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.Main) {
+            workForm = form.copy(uploading = true, error = "")
+            val token = SecondClassroomStore.token(context, accountKey)
+            if (token.isBlank()) {
+                workForm = workForm?.copy(uploading = false, error = "请先绑定第二课堂")
+                return@launch
+            }
+            try {
+                val pair = withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    val name = runCatching {
+                        context.contentResolver.query(
+                            uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null,
+                        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    }.getOrNull() ?: "work-${System.currentTimeMillis()}"
+                    val mime = context.contentResolver.getType(uri)
+                    bytes to (name to mime)
+                }
+                val bytes = pair?.first
+                if (bytes == null || bytes.isEmpty()) {
+                    workForm = workForm?.copy(uploading = false, error = "读取文件失败，请重试")
+                    return@launch
+                }
+                val (name, mime) = pair.second
+                // 站点对图片有 8M 限制；其它文档给它宽一点，仍然拦住明显的超大文件
+                val isImage = siteAttachmentType(mime, name) == 1
+                val limit = if (isImage) 8L * 1024 * 1024 else 20L * 1024 * 1024
+                if (bytes.size > limit) {
+                    workForm = workForm?.copy(
+                        uploading = false,
+                        error = if (isImage) "图片超过 8M，请压缩后再上传" else "文件超过 20M，请换一个",
+                    )
+                    return@launch
+                }
+                val url = withContext(Dispatchers.IO) { c.uploadDeclareMaterial(token, bytes, name, mime) }
+                val material = com.hnnujw.course.secondclass.SecondClassDeclareMaterial(
+                    url = url,
+                    name = name,
+                    size = bytes.size.toLong(),
+                    type = siteAttachmentType(mime, name),
+                )
+                workForm = workForm?.copy(
+                    uploading = false,
+                    attachments = (workForm?.attachments.orEmpty()) + material,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = SecondClassroomStore.handleFailure(context, accountKey, e)
+                workForm = workForm?.copy(uploading = false, error = message)
             }
         }
     }
@@ -439,6 +544,44 @@ fun SecondClassActivityCenterRoute(
     // 切 Tab / 刷新（revision++）时重拉那一页的第一页。
     // 刻意不做 `if (isEmpty())` 短路：报名/取消成功后 revision++ 只能靠这里把新数据带进来，
     // 否则「我的」里永远看不到刚报名的活动。列表非空时静默替换，不打断阅读。
+    /**
+     * 读「我的签到/签退记录」，给「我的活动」卡片标注签到状态。
+     *
+     * 列表接口没有「我签没签到」这种字段，唯一来源是 `/activity/my-sign-in-out-list`。
+     * 只给**开启了签到**（[SecondClassActivity.signSwitch] 非 0）且还没结束的活动标注：
+     * 给一个本来就不用签到的活动打上「未签到」，纯属制造焦虑。
+     * 拉不到就整段不标，不弹错 —— 这只是卡片上的一个辅助提示。
+     */
+    fun loadMySigns(c: SecondClassroomClient, token: String) {
+        scope.launch {
+            val records = try {
+                withContext(Dispatchers.IO) { c.mySignRecords(token, pageNum = 1, pageSize = 50) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            // 一个活动最多两条（签到 + 签退），按时间取最后一条
+            val latest = records.groupBy { it.activityId }.mapValues { (_, rows) -> rows.maxBy { it.time } }
+            val now = System.currentTimeMillis()
+            val labels = buildMap {
+                ui.myActivities.forEach { activity ->
+                    val record = latest[activity.id]
+                    // 有记录 → 一定是签过（哪怕活动已结束，也是实况）；
+                    // 没记录 → 只有「确实开了签到且还没结束」才敢标未签到。
+                    // 列表接口不一定带 signSwitch，那种情况下这里就不标，宁缺勿错。
+                    val label = when {
+                        record != null -> if (record.typeLabel.contains("退")) "已签退" else "已签到"
+                        activity.signSwitch != 0 && activity.statusOf(now) != SecondClassActivityStatus.Ended -> "未签到"
+                        else -> null
+                    }
+                    if (label != null) put(activity.id, label)
+                }
+            }
+            ui = ui.copy(signLabels = labels)
+        }
+    }
+
     LaunchedEffect(accountKey, client, revision, ui.tab) {
         if (isDemo) return@LaunchedEffect
         val c = client ?: return@LaunchedEffect
@@ -451,6 +594,7 @@ fun SecondClassActivityCenterRoute(
                     val page = withContext(Dispatchers.IO) { c.myActivities(token, pageNum = 1) }
                     myPage = 1
                     ui = ui.copy(myActivities = page.items, myHasMore = page.hasMore, loading = false)
+                    loadMySigns(c, token)
                 }
                 2 -> {
                     // 「申报」：我的申报记录（已申报页签）。一次拉全，没有翻页
@@ -550,11 +694,20 @@ fun SecondClassActivityCenterRoute(
             val notices = withContext(Dispatchers.IO) {
                 runCatching { c.activityNotices(token, activityId, pageNum = 1) }.getOrDefault(emptyList())
             }
+            // 作业：只有 isSubmitWork == 1 的活动才去查（其它活动查了必然 10002）
+            val work = if (bundle.detail.requiresWork) {
+                withContext(Dispatchers.IO) {
+                    runCatching { c.activityWork(token, activityId) }.getOrNull()
+                }
+            } else {
+                null
+            }
             // 我的等待签到码：sp 用站点给的动态种子（没有就取当前时间，站点按毫秒校验）
             val sp = bundle.signCount?.timestamp ?: System.currentTimeMillis()
             detail = SecondClassActivityDetailUi(
                 bundle = bundle,
                 notices = notices,
+                work = work,
                 myUserId = myUserId,
                 mySignCode = if (myUserId.isNotBlank()) {
                     SecondClassScanCodec.buildWaitSignCode(activityId, myUserId, sp)
@@ -574,6 +727,50 @@ fun SecondClassActivityCenterRoute(
         revision++
     }
 
+    /** 打开「交作业」页：已交过就先拉回原文与附件预填（站点「修改作业」）。 */
+    fun openWork(activityId: Int, activityTitle: String, alreadySubmitted: Boolean) {
+        val c = client ?: return
+        workForm = com.hnnujw.course.ui.screen.SecondClassWorkFormUi(
+            activityId = activityId,
+            activityTitle = activityTitle,
+            alreadySubmitted = alreadySubmitted,
+            loading = alreadySubmitted && detail?.work == null,
+        )
+        // 详情里已经有内容就直接用，省一次请求；没有（例如从别处进来）才回捞
+        detail?.work?.let { work ->
+            workForm = workForm?.copy(
+                loading = false,
+                introduce = work.introduce,
+                attachments = work.attachments,
+            )
+        }
+        val form = workForm ?: return
+        if (!form.loading) return
+        scope.launch {
+            val token = SecondClassroomStore.token(context, accountKey)
+            if (token.isBlank()) {
+                workForm = workForm?.copy(loading = false, error = "请先绑定第二课堂")
+                return@launch
+            }
+            try {
+                val work = withContext(Dispatchers.IO) { c.activityWork(token, activityId) }
+                workForm = workForm?.copy(
+                    loading = false,
+                    introduce = work?.introduce.orEmpty(),
+                    attachments = work?.attachments.orEmpty(),
+                    alreadySubmitted = work != null,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                workForm = workForm?.copy(
+                    loading = false,
+                    error = SecondClassroomStore.handleFailure(context, accountKey, e),
+                )
+            }
+        }
+    }
+
     SecondClassActivityCenterScreen(
         ui = ui,
         /** 「本院系可报」筛选的判据（0 = 还没拿到，按不限院系放行）。 */
@@ -583,6 +780,7 @@ fun SecondClassActivityCenterRoute(
         onRequestCollegeInfo = { ensureCollegeInfo() },
         transcriptContent = transcriptContent,
         onTranscriptRefresh = onTranscriptRefresh,
+        onLoadCanceled = { loadCanceled() },
         detail = detail,
         onClose = onClose,
         onTab = {
@@ -802,6 +1000,49 @@ fun SecondClassActivityCenterRoute(
                 }
             }
         },
+        workForm = workForm,
+        onWorkFormChange = { workForm = it },
+        onOpenWork = { activityId, title, submitted -> openWork(activityId, title, submitted) },
+        onPickWorkAttachment = { workAttachmentLauncher.launch("*/*") },
+        onRemoveWorkAttachment = { url ->
+            workForm = workForm?.copy(
+                attachments = workForm?.attachments.orEmpty().filterNot { it.url == url },
+            )
+        },
+        onSubmitWork = {
+            val state = workForm ?: return@SecondClassActivityCenterScreen
+            val c = client ?: return@SecondClassActivityCenterScreen
+            if (!state.canSubmit) return@SecondClassActivityCenterScreen
+            scope.launch {
+                workForm = state.copy(submitting = true, error = "")
+                try {
+                    val token = SecondClassroomStore.token(context, accountKey)
+                    if (token.isBlank()) {
+                        workForm = workForm?.copy(submitting = false, error = "请先绑定第二课堂")
+                        return@launch
+                    }
+                    withContext(Dispatchers.IO) {
+                        c.submitActivityWork(
+                            token = token,
+                            activityId = state.activityId,
+                            introduce = state.introduce.trim(),
+                            attachments = state.attachments,
+                        )
+                    }
+                    workForm = null
+                    GlassToaster.show(if (state.alreadySubmitted) "作业已更新" else "作业已提交")
+                    // 详情里的作业摘要要跟着变；revision++ 会连 bundle 一起重拉
+                    refreshDetail()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    workForm = workForm?.copy(
+                        submitting = false,
+                        error = SecondClassroomStore.handleFailure(context, accountKey, e),
+                    )
+                }
+            }
+        },
         onEnroll = { answers ->
             val c = client ?: return@SecondClassActivityCenterScreen
             val activityId = openActivityId.value ?: return@SecondClassActivityCenterScreen
@@ -976,5 +1217,24 @@ fun SecondClassActivityCenterRoute(
             },
             onDismiss = { clipboardPrompt = null },
         )
+    }
+}
+
+/**
+ * 站点的附件类型码（实测）：**1 = 图片(png/jpeg/jpg/gif)、3 = doc/docx、4 = xls/xlsx、5 = pdf、6 = 其它**。
+ *
+ * 注意 webp 会被站点判成 6 而不是 1 —— 它自己的前端就是这么分的，跟着走才不会在站内
+ * 显示成"图片"却打不开。
+ */
+private fun siteAttachmentType(mime: String?, name: String): Int {
+    val m = mime.orEmpty().lowercase()
+    val n = name.lowercase()
+    return when {
+        m == "image/png" || m == "image/jpeg" || m == "image/jpg" || m == "image/gif" -> 1
+        n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".gif") -> 1
+        m.contains("msword") || m.contains("wordprocessingml") || n.endsWith(".doc") || n.endsWith(".docx") -> 3
+        m.contains("ms-excel") || m.contains("spreadsheet") || n.endsWith(".xls") || n.endsWith(".xlsx") -> 4
+        m.contains("pdf") || n.endsWith(".pdf") -> 5
+        else -> 6
     }
 }

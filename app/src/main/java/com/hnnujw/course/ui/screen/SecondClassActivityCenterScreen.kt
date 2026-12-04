@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,10 +69,11 @@ import com.hnnujw.course.secondclass.SecondClassActivityDetail
 import com.hnnujw.course.secondclass.SecondClassActivityNotice
 import com.hnnujw.course.secondclass.SecondClassActivityPhase
 import com.hnnujw.course.secondclass.SecondClassActivitySort
+import com.hnnujw.course.secondclass.SecondClassActivityStage
+import com.hnnujw.course.secondclass.SecondClassActivityStatus
 import com.hnnujw.course.secondclass.SecondClassAttachment
 import com.hnnujw.course.secondclass.SecondClassEnrollAnswer
 import com.hnnujw.course.secondclass.SecondClassEnrollField
-import com.hnnujw.course.secondclass.SecondClassEnrollState
 import com.hnnujw.course.secondclass.resolveActivityCoverUrl
 import com.hnnujw.course.ui.system.GlassDatePickerDialog
 import com.hnnujw.course.ui.system.GlassOptionWheelDialog
@@ -129,6 +131,18 @@ data class SecondClassActivityCenterUi(
     val hasMore: Boolean = false,
     val myActivities: List<SecondClassActivity> = emptyList(),
     val myHasMore: Boolean = false,
+    /**
+     * 「已取消」的报名（站点 `/activity/my-cancel-list`）。
+     *
+     * 不能从 [myActivities] 里筛：`/activity/my-list` 的 `status` 是**活动阶段码**
+     * （4/5/6/7/8–12），已取消的报名在那边根本不出现，站点也是单开一个 tab。
+     */
+    val myCanceled: List<SecondClassActivity> = emptyList(),
+    /** 已取消清单拉过一次就不再自动重拉（分段来回切不该反复打接口）。 */
+    val myCanceledLoaded: Boolean = false,
+    val myCanceledLoading: Boolean = false,
+    /** 我的签到状态：activityId → 「已签到」/「已签退」/「未签到」；只含开启了签到的活动。 */
+    val signLabels: Map<Int, String> = emptyMap(),
     /** 「消息」页（/message/notice/list）。 */
     val messages: List<com.hnnujw.course.secondclass.SecondClassMessage> = emptyList(),
     val msgHasMore: Boolean = false,
@@ -167,6 +181,13 @@ data class SecondClassActivityDetailUi(
     val myUserId: String = "",
     /** 我的等待签到码内容（`qutuo://waitSign?...`）。 */
     val mySignCode: String = "",
+    /**
+     * 我在本活动里**已提交**的作业；null = 还没交。
+     *
+     * 只有 [com.hnnujw.course.secondclass.SecondClassActivityDetail.requiresWork] 的活动才会去拉它
+     * —— 其余活动这个字段永远是 null，UI 也就不会出现作业入口。
+     */
+    val work: com.hnnujw.course.secondclass.SecondClassActivityWork? = null,
 )
 
 /**
@@ -199,6 +220,41 @@ data class SecondClassDeclareFormUi(
 }
 
 /**
+ * 「交作业」填报页（站点 `#/assignment/:id` 的同构实现）。
+ *
+ * 站点侧约束：正文 ≤300 字、附件 ≤9 个、图片单张 ≤8M；已提交过再进来就是"修改作业"
+ * （站点复用同一个提交接口覆盖，所以这里只需要一个 [alreadySubmitted] 改文案）。
+ */
+data class SecondClassWorkFormUi(
+    val activityId: Int = 0,
+    val activityTitle: String = "",
+    /** 作业正文。 */
+    val introduce: String = "",
+    /** 附件；与申报材料共用同一个模型（站点附件结构完全一致）。 */
+    val attachments: List<com.hnnujw.course.secondclass.SecondClassDeclareMaterial> = emptyList(),
+    /** true = 之前已经交过，本次是修改。 */
+    val alreadySubmitted: Boolean = false,
+    /** 正在拉取已交内容（进入页面时的首屏）。 */
+    val loading: Boolean = false,
+    val uploading: Boolean = false,
+    val submitting: Boolean = false,
+    val error: String = "",
+) {
+    /** 正文上限（站点 `max:300`）。 */
+    val introduceLimit: Int get() = MAX_INTRODUCE
+    /** 附件上限。 */
+    val attachmentLimit: Int get() = MAX_ATTACHMENTS
+    val canSubmit: Boolean
+        get() = !loading && !submitting && !uploading &&
+            (introduce.isNotBlank() || attachments.isNotEmpty())
+
+    companion object {
+        const val MAX_INTRODUCE = 300
+        const val MAX_ATTACHMENTS = 9
+    }
+}
+
+/**
  * 活动中心的分段标签。
  *
  * ⚠️ 下标是有语义的，插项必须同步所有 `when (tab)`：
@@ -221,9 +277,14 @@ fun SecondClassActivityCenterScreen(
     onSort: (SecondClassActivitySort) -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
+    /**
+     * 「已报 · 已取消」分段首次打开时拉清单（Route 侧自己防重入，Screen 只管叫）。
+     *
+     * 单开一个回调而不是塞进 [onLoadMore]：两者分页语义不同，取消记录只拉第一页。
+     */
+    onLoadCanceled: () -> Unit = {},
     onOpenDetail: (Int) -> Unit,
-    onCloseDetail: () -> Unit,
-    onEnroll: (List<SecondClassEnrollAnswer>) -> Unit,
+    onCloseDetail: () -> Unit,    onEnroll: (List<SecondClassEnrollAnswer>) -> Unit,
     onCancelEnroll: (String) -> Unit,
     onScan: () -> Unit,
     onScanFromGallery: () -> Unit = {},
@@ -255,6 +316,24 @@ fun SecondClassActivityCenterScreen(
     onRetryDeclareDetail: (SecondClassDeclareFormUi) -> Unit = {},
     /** 提交申报。 */
     onSubmitDeclare: () -> Unit = {},
+    /**
+     * 「交作业」填报页状态，同样提升在 Route 外部（提交/上传都在那边发请求）。
+     * null = 没打开。
+     */
+    workForm: SecondClassWorkFormUi? = null,
+    onWorkFormChange: (SecondClassWorkFormUi?) -> Unit = {},
+    /**
+     * 从活动详情进入交作业页：Route 会先拉一次"我交过的作业"填进去。
+     *
+     * 参数：活动 id / 活动名称 / 是否已交过。
+     */
+    onOpenWork: (activityId: Int, activityTitle: String, alreadySubmitted: Boolean) -> Unit = { _, _, _ -> },
+    /** 选作业附件（Route 持有选图 launcher）。 */
+    onPickWorkAttachment: () -> Unit = {},
+    /** 删掉一份已上传的作业附件。 */
+    onRemoveWorkAttachment: (String) -> Unit = {},
+    /** 提交 / 修改作业。 */
+    onSubmitWork: () -> Unit = {},
     coverBase: String = "",
     onOpenAttachment: (SecondClassAttachment) -> Unit,
     /**
@@ -285,8 +364,9 @@ fun SecondClassActivityCenterScreen(
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var filterNotFull by rememberSaveable { mutableStateOf(false) }
     var filterAbleEnroll by rememberSaveable { mutableStateOf(false) }
-    // 「我的」的分段：0 进行中 / 1 已结束（放页面级，切 Tab 回来保持）
-    var mySegment by rememberSaveable { mutableIntStateOf(0) }
+    // 「我的」的分段：0 待报名 / 1 报名中 / 2 待开始 / 3 进行中 / 4 已结束 / 5 已取消（放页面级，切 Tab 回来保持）
+    // 默认落在「进行中」：进「我的」最想知道的是"现在该去参加什么"，待报名一般寥寥几条
+    var mySegment by rememberSaveable { mutableIntStateOf(3) }
     /**
      * 「申报」页的页内详情。
      *
@@ -300,12 +380,14 @@ fun SecondClassActivityCenterScreen(
 
     GlassPageScaffold(
         title = when {
+            // 交作业页是从详情页里点进去的，详情仍然开着 —— 顺序必须把它排在详情之前
+            workForm != null -> if (workForm.alreadySubmitted) "修改作业" else "交作业"
             currentDetail != null -> "活动详情"
             applicationDetail != null -> "申报详情"
             declareForm != null -> "奖励申报"
             else -> "第二课堂"
         },
-        subtitle = if (currentDetail == null && declareForm == null) {
+        subtitle = if (currentDetail == null && declareForm == null && workForm == null) {
             when (ui.tab) {
                 1 -> "我报名的活动"
                 2 -> "类型 · 分类 · 奖励申报"
@@ -318,13 +400,15 @@ fun SecondClassActivityCenterScreen(
         },
         // 详情打开时永远显示返回（回列表）；列表层级是否显示返回取决于 onClose 是否为 null（Tab 模式隐藏）
         onBack = when {
+            // 交作业页的返回只是关掉它自己：详情页还开着，就回到了详情
+            workForm != null -> ({ onWorkFormChange(null) })
             currentDetail != null -> ({ onCloseDetail() })
             applicationDetail != null -> ({ applicationDetail = null })
             declareForm != null -> ({ onDeclareFormChange(null) })
             else -> onClose
         },
         actions = {
-            if (currentDetail == null && applicationDetail == null && declareForm == null) {
+            if (currentDetail == null && applicationDetail == null && declareForm == null && workForm == null) {
                 when (ui.tab) {
                     0 -> {
                         // 活动页的动作收进「更多」菜单（与课表顶栏同款交互）：
@@ -375,7 +459,15 @@ fun SecondClassActivityCenterScreen(
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             val openApplication = applicationDetail
             val openDeclareForm = declareForm
-            if (currentDetail != null) {
+            if (workForm != null) {
+                WorkFormBody(
+                    state = workForm,
+                    onState = onWorkFormChange,
+                    onPickAttachment = onPickWorkAttachment,
+                    onRemoveAttachment = onRemoveWorkAttachment,
+                    onSubmit = onSubmitWork,
+                )
+            } else if (currentDetail != null) {
                 ActivityDetailBody(
                     ui = currentDetail,
                     coverBase = coverBase,
@@ -383,6 +475,7 @@ fun SecondClassActivityCenterScreen(
                     onCancelEnroll = onCancelEnroll,
                     onOpenAttachment = onOpenAttachment,
                     onScan = onScan,
+                    onOpenWork = onOpenWork,
                 )
             } else if (openApplication != null) {
                 ApplicationDetailBody(openApplication)
@@ -403,8 +496,10 @@ fun SecondClassActivityCenterScreen(
                     filterNotFull = filterNotFull,
                     filterAbleEnroll = filterAbleEnroll,
                     myCollegeId = myCollegeId,
+                    myCollegeName = myCollegeName,
                     mySegment = mySegment,
                     onMySegment = { mySegment = it },
+                    onLoadCanceled = onLoadCanceled,
                     onTab = onTab,
                     onKeyword = onKeyword,
                     onCategory = onCategory,
@@ -439,6 +534,10 @@ fun SecondClassActivityCenterScreen(
     BackHandler(enabled = declareForm != null) {
         onDeclareFormChange(null)
     }
+    // 交作业页：返回键关掉它本身；若是从详情进来的，详情还留着
+    BackHandler(enabled = workForm != null) {
+        onWorkFormChange(null)
+    }
 
 
     // 活动筛选：报名人数已满 / 本院系可报（本地过滤）
@@ -459,13 +558,14 @@ fun SecondClassActivityCenterScreen(
                     onChange = { filterNotFull = it },
                 )
                 FilterSwitchRow(
-                    title = "本院系可报",
+                    title = "只看本院系",
                     subtitle = when {
                         collegeLoading -> "正在获取你的院系…"
-                        myCollegeName.isNotBlank() -> "只显示对「$myCollegeName」开放的活动"
-                        myCollegeId > 0 -> "只显示对你所在院系开放的活动"
+                        myCollegeName.isNotBlank() ->
+                            "只保留「$myCollegeName」和校级单位主办的，其它学院的活动不再显示"
+                        myCollegeId > 0 -> "只保留你所在院系和校级单位主办的，其它学院的活动不再显示"
                         // 拿不到院系时要说清楚：否则用户会以为开关坏了
-                        else -> "隐藏限制其它院系报名的活动；暂时取不到你的院系，全部照常显示"
+                        else -> "暂时取不到你的院系，全部活动照常显示"
                     },
                     checked = filterAbleEnroll,
                     onChange = { on ->
@@ -493,8 +593,10 @@ private fun ActivityListBody(
     filterNotFull: Boolean,
     filterAbleEnroll: Boolean,
     myCollegeId: Int,
+    myCollegeName: String,
     mySegment: Int,
     onMySegment: (Int) -> Unit,
+    onLoadCanceled: () -> Unit = {},
     onTab: (Int) -> Unit,
     onKeyword: (String) -> Unit,
     onCategory: (String) -> Unit,
@@ -531,6 +633,7 @@ private fun ActivityListBody(
                 filterNotFull = filterNotFull,
                 filterAbleEnroll = filterAbleEnroll,
                 myCollegeId = myCollegeId,
+                myCollegeName = myCollegeName,
                 onKeyword = onKeyword,
                 onCategory = onCategory,
                 onSort = onSort,
@@ -544,6 +647,7 @@ private fun ActivityListBody(
                 coverBase = coverBase,
                 segment = mySegment,
                 onSegment = onMySegment,
+                onLoadCanceled = onLoadCanceled,
                 onLoadMore = onLoadMore,
                 onOpenDetail = onOpenDetail,
                 onRefresh = onRefresh,
@@ -637,6 +741,7 @@ private fun ActivityTab(
     filterNotFull: Boolean,
     filterAbleEnroll: Boolean,
     myCollegeId: Int,
+    myCollegeName: String,
     onKeyword: (String) -> Unit,
     onCategory: (String) -> Unit,
     onSort: (SecondClassActivitySort) -> Unit,
@@ -660,7 +765,7 @@ private fun ActivityTab(
     // 于是开关一开就整片误杀。实测见 `SecondClassActivity.isAbleEnroll` 的注释。
     val filtered = openActivities.filter { activity ->
         (!filterNotFull || !activity.isFull) &&
-            (!filterAbleEnroll || activity.enrollableForCollege(myCollegeId))
+            (!filterAbleEnroll || activity.enrollableForCollege(myCollegeId, myCollegeName))
     }
     // 筛选结果落一条日志：开关打开后列表空了、或条数对不上时，能一眼看出是
     // "被报名截止剔掉"还是"院系不匹配"，不用再猜。
@@ -866,8 +971,18 @@ private fun ActivityList(
 }
 
 @Composable
-private fun ActivityCard(activity: SecondClassActivity, coverBase: String, onClick: () -> Unit) {
+private fun ActivityCard(
+    activity: SecondClassActivity,
+    coverBase: String,
+    /** 我的签到状态（已签到/已签退/未签到）；null = 这个活动不需要签到，不显示。 */
+    signLabel: String? = null,
+    /** 倒计时（距报名开始/截止、距开始/结束）；null = 这一段没有可数的节点，不显示。 */
+    countdown: String? = null,
+    onClick: () -> Unit,
+) {
     val coverUrl = resolveActivityCoverUrl(activity.logo, coverBase)
+    val now = System.currentTimeMillis()
+    val status = activity.statusOf(now)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -918,24 +1033,8 @@ private fun ActivityCard(activity: SecondClassActivity, coverBase: String, onCli
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            EnrollBadge(activity.enrollState)
-            if (activity.isFull && coverUrl.isBlank()) {
-                // 没有封面图时把「已满」补在标题行，否则这类活动完全看不出报满
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(SemanticDanger.copy(alpha = 0.14f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "已满",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SemanticDanger,
-                    )
-                }
-            }
-            if (activity.endedByStatus && activity.grantHours > 0) {
+            StatusBadge(status)
+            if (status == SecondClassActivityStatus.Ended && activity.grantHours > 0) {
                 // 已结束的活动：直接亮出到手积分（服务端发了 grantHours 用实发，否则按标称学时）
                 Box(
                     modifier = Modifier
@@ -950,6 +1049,15 @@ private fun ActivityCard(activity: SecondClassActivity, coverBase: String, onCli
                         color = SemanticSuccess,
                     )
                 }
+            }
+        }
+        if (countdown != null || signLabel != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (countdown != null) CountdownChip(countdown)
+                if (signLabel != null) SignStateChip(signLabel)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1008,15 +1116,28 @@ private fun ActivityCard(activity: SecondClassActivity, coverBase: String, onCli
     }
 }
 
+/**
+ * 活动状态角标。
+ *
+ * 显示的是 [SecondClassActivityStatus]（报名态 × 时间阶段合成的结果），
+ * 不是裸的报名态 —— 否则已报名清单里「还没开始 / 正在进行 / 已结束」的活动
+ * 全长一个「已报名」，状态等于没显示。
+ */
 @Composable
-private fun EnrollBadge(state: SecondClassEnrollState) {
-    val (text, color) = when (state) {
-        SecondClassEnrollState.NotEnrolled -> "未报名" to MaterialTheme.colorScheme.onSurfaceVariant
-        SecondClassEnrollState.Pending -> "待审核" to SemanticWarning
-        SecondClassEnrollState.Approved -> "已报名" to SemanticSuccess
-        SecondClassEnrollState.Rejected -> "已驳回" to SemanticDanger
-        SecondClassEnrollState.Canceled -> "已取消" to SemanticDanger
-        SecondClassEnrollState.Unknown -> "状态未知" to MaterialTheme.colorScheme.onSurfaceVariant
+private fun StatusBadge(status: SecondClassActivityStatus) {
+    val color = when (status) {
+        SecondClassActivityStatus.Enrolling -> MaterialTheme.colorScheme.primary
+        SecondClassActivityStatus.Running -> SemanticSuccess
+        SecondClassActivityStatus.WaitingStart -> SemanticWarning
+        SecondClassActivityStatus.Pending -> SemanticWarning
+        SecondClassActivityStatus.Approved -> SemanticSuccess
+        SecondClassActivityStatus.EnrollNotStarted -> MaterialTheme.colorScheme.onSurfaceVariant
+        SecondClassActivityStatus.EnrollEnded -> MaterialTheme.colorScheme.onSurfaceVariant
+        SecondClassActivityStatus.QuotaFull -> MaterialTheme.colorScheme.onSurfaceVariant
+        SecondClassActivityStatus.Ended -> MaterialTheme.colorScheme.onSurfaceVariant
+        SecondClassActivityStatus.EnrollRejected -> SemanticDanger
+        SecondClassActivityStatus.Canceled -> SemanticDanger
+        SecondClassActivityStatus.Unknown -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = Modifier
@@ -1025,7 +1146,7 @@ private fun EnrollBadge(state: SecondClassEnrollState) {
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
-            text = text,
+            text = status.label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = color,
@@ -1033,15 +1154,108 @@ private fun EnrollBadge(state: SecondClassEnrollState) {
     }
 }
 
+/**
+ * 「我的活动」卡片上的倒计时小标：距报名开始 / 距报名截止 / 距开始 / 距结束。
+ *
+ * 只用主色，不做紧迫变红 —— 红色留给「名额已满」和「报名被驳回」这类真的拦人的状态，
+ * 倒计时红了反而没人当回事。
+ */
+@Composable
+private fun CountdownChip(label: String) {
+    val tint = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(tint.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = tint,
+        )
+    }
+}
+
+/**
+ * 这一段的卡片该显示什么倒计时；没有可数的节点（时间缺省、已经过了）返回 null。
+ *
+ * 时间字段缺省为 0，所以「报名不限期」的活动在这里自然拿不到文案，不会显示「距报名截止 -3 天」。
+ */
+private fun myCountdownText(activity: SecondClassActivity, now: Long): String? {
+    val (prefix, target) = when (activity.stageOf(now)) {
+        SecondClassActivityStage.PendingEnroll -> "距报名开始" to activity.enrollStartTime
+        SecondClassActivityStage.Enrolling -> "距报名截止" to activity.enrollEndTime
+        SecondClassActivityStage.WaitingStart -> "距开始" to activity.startTime
+        SecondClassActivityStage.Running -> "距结束" to activity.endTime
+        else -> return null
+    }
+    if (target <= now) return null
+    return "$prefix ${formatCountdown(target - now)}"
+}
+
+/** 把剩余毫秒说成人话：不足 1 小时 / N 小时 / N 天。 */
+private fun formatCountdown(remaining: Long): String {
+    val hours = remaining / 3_600_000L
+    return when {
+        hours < 1L -> "不足 1 小时"
+        hours < 48L -> "$hours 小时"
+        else -> "${hours / 24} 天"
+    }
+}
+
+/** 卡片上的签到状态小标；颜色区分「已签到」（绿）、「已签退」（主色）、「未签到」（灰）。 */
+@Composable
+private fun SignStateChip(label: String) {
+    val tint = when {
+        label.contains("签退") -> MaterialTheme.colorScheme.primary
+        label.contains("签到") -> SemanticSuccess
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+        )
+    }
+}
+
+/**
+ * 「我的活动」六段的顺序，与 [SecondClassActivityStage] 一一对应。
+ *
+ * 段内分组在本地 `groupBy { stageOf }` 算完，不为每一段单独发一次请求 —— 一份 my-list 就够分六段。
+ * 唯一的例外是「已取消」：它的数据在 `/activity/my-cancel-list`，切进那一段才拉。
+ */
+private val MY_ACTIVITY_STAGES = listOf(
+    SecondClassActivityStage.PendingEnroll,
+    SecondClassActivityStage.Enrolling,
+    SecondClassActivityStage.WaitingStart,
+    SecondClassActivityStage.Running,
+    SecondClassActivityStage.Ended,
+    SecondClassActivityStage.Canceled,
+)
+
+/** 「已取消」段的下标：数据来自取消清单，不参与自动翻页。 */
+private const val MY_SEGMENT_CANCELED = 5
+
 @Composable
 private fun MyActivityTab(
     ui: SecondClassActivityCenterUi,
     coverBase: String,
-    /** 0 进行中 / 1 已结束；由页面级持有，切 Tab 回来不会被重置。 */
+    /** 0 待报名 / 1 报名中 / 2 待开始 / 3 进行中 / 4 已结束 / 5 已取消（见 [MY_ACTIVITY_STAGES]）。 */
     segment: Int,
     onSegment: (Int) -> Unit,
-    onLoadMore: () -> Unit,
-    onOpenDetail: (Int) -> Unit,
+    /** 首次切到「已取消」时叫 Route 去拉清单（Route 防重入）。 */
+    onLoadCanceled: () -> Unit = {},
+    onLoadMore: () -> Unit,    onOpenDetail: (Int) -> Unit,
     onRefresh: () -> Unit,
     onBindSecondClass: () -> Unit,
 ) {
@@ -1059,12 +1273,21 @@ private fun MyActivityTab(
             message = "去「活动」标签挑一个报名吧，报名审核通过后会出现在这里。",
         )
         else -> {
-            // 与网页端"我的活动"一致：status 11/12 = 已结束，其余为进行中
-            val ongoing = ui.myActivities.filter { !it.endedByStatus }
-            val ended = ui.myActivities.filter { it.endedByStatus }
-            val visible = if (segment == 0) ongoing else ended
-            // 学时合计直接在已加载的清单上算 —— 不再为一张汇总卡多打一次概览接口
-            val earnedHours = ui.myActivities.sumOf { it.earnedHours }
+            // 分组口径与卡片角标一致：按活动实际阶段现算（见 SecondClassActivity.stageOf）
+            val now = System.currentTimeMillis()
+            val byStage = ui.myActivities.groupBy { it.stageOf(now) }
+            // 「已取消」的数据不在 my-list 里（那边 status 是活动阶段码），切进来才拉
+            LaunchedEffect(segment, ui.myCanceledLoaded, ui.myCanceledLoading) {
+                if (segment == MY_SEGMENT_CANCELED && !ui.myCanceledLoaded && !ui.myCanceledLoading) onLoadCanceled()
+            }
+            fun stageItems(index: Int): List<SecondClassActivity> =
+                if (index == MY_SEGMENT_CANCELED) ui.myCanceled else byStage[MY_ACTIVITY_STAGES[index]].orEmpty()
+            val visible = stageItems(segment)
+            // 条数直接拼进胶囊标签；0 条的段不显示 0，只留段名
+            val stageOptions = MY_ACTIVITY_STAGES.mapIndexed { index, stage ->
+                val size = stageItems(index).size
+                if (size == 0) stage.label else "${stage.label} $size"
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -1072,24 +1295,20 @@ private fun MyActivityTab(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "my-summary") {
-                    MyHoursSummary(
-                        count = ui.myActivities.size,
-                        earnedHours = earnedHours,
-                        // 还有下一页时合计会随着翻页变大，得说清楚，别让人以为这就是终值
-                        partial = ui.myHasMore,
-                    )
-                }
                 item(key = "my-segment") {
-                    SystemSegmentedControl(
-                        options = listOf(
-                            if (ongoing.isEmpty()) "进行中" else "进行中 ${ongoing.size}",
-                            if (ended.isEmpty()) "已结束" else "已结束 ${ended.size}",
-                        ),
-                        selectedIndex = segment,
-                        onSelect = onSegment,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    // 六段带条数，等宽分段会把标签挤成省略号，改成横向滚动胶囊
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MY_ACTIVITY_STAGES.forEachIndexed { index, _ ->
+                            FilterPill(
+                                label = stageOptions[index],
+                                selected = index == segment,
+                                onClick = { onSegment(index) },
+                            )
+                        }
+                    }
                 }
                 if (visible.isEmpty()) {
                     item(key = "my-empty") {
@@ -1098,7 +1317,11 @@ private fun MyActivityTab(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = if (segment == 0) "暂无进行中的活动" else "暂无已结束的活动",
+                                text = when {
+                                    segment == MY_SEGMENT_CANCELED && ui.myCanceledLoading -> "正在读取已取消的报名…"
+                                    segment == MY_SEGMENT_CANCELED -> "没有取消过的报名"
+                                    else -> "暂无${MY_ACTIVITY_STAGES[segment].label}的活动"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1106,13 +1329,20 @@ private fun MyActivityTab(
                     }
                 } else {
                     items(visible.size, key = { index -> "${visible[index].id}-$index" }) { index ->
-                        ActivityCard(visible[index], coverBase = coverBase, onClick = { onOpenDetail(visible[index].id) })
+                        ActivityCard(
+                            activity = visible[index],
+                            coverBase = coverBase,
+                            signLabel = ui.signLabels[visible[index].id],
+                            countdown = myCountdownText(visible[index], now),
+                            onClick = { onOpenDetail(visible[index].id) },
+                        )
                     }
                 }
                 item {
                     // 失败即停（等用户点重试），避免 loadingMore 翻转触发请求风暴
-                    LaunchedEffect(ui.myHasMore, ui.loadingMore, ui.loadMoreError, ui.myActivities.size) {
-                        if (ui.myHasMore && !ui.loadingMore && !ui.loadMoreError && ui.myActivities.isNotEmpty()) onLoadMore()
+                    LaunchedEffect(segment, ui.myHasMore, ui.loadingMore, ui.loadMoreError, ui.myActivities.size) {
+                        // 已取消只拉一页，不参与自动翻页
+                        if (segment != MY_SEGMENT_CANCELED && ui.myHasMore && !ui.loadingMore && !ui.loadMoreError && ui.myActivities.isNotEmpty()) onLoadMore()
                     }
                     Box(
                         modifier = Modifier
@@ -1123,6 +1353,7 @@ private fun MyActivityTab(
                     ) {
                         Text(
                             text = when {
+                                segment == MY_SEGMENT_CANCELED -> if (ui.myCanceledLoading) "正在加载…" else "已取消的报名只显示最近一页"
                                 ui.loadingMore -> "正在加载…"
                                 ui.loadMoreError -> "加载失败，点击重试"
                                 ui.myHasMore -> "上拉加载更多"
@@ -1139,57 +1370,6 @@ private fun MyActivityTab(
 }
 
 // ── 消息 ──────────────────────────────────────────────────────────────────
-
-/**
- * 「我的」顶部的学时汇总。
- *
- * 数据全部来自已加载的「我的活动」清单（`grantHours` 优先、缺省回退活动标称学时），
- * 所以**不额外发请求** —— 「成绩单」Tab 的概览接口仍然只在用户点开它时才调用。
- * 代价是它是"已加载部分"的合计，[partial] 为 true 时必须说清楚。
- */
-@Composable
-private fun MyHoursSummary(count: Int, earnedHours: Double, partial: Boolean) {
-    SystemCard(modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "已获得学时",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = formatHoursValue(earnedHours),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "已报名",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "$count 项",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-        if (partial) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "合计基于已加载的活动，继续下滑会自动补全",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
 
 /**
  * 申报 Tab：**类型 / 分类筛选 + 未申报项目列表 + 已申报记录**。
@@ -1495,6 +1675,131 @@ private fun ApplicationRow(
  * 校验口径与站点一致：奖项、开始、结束、总结报告、证明材料**都必填**；
  * 开始不得早于本学期开始（由站点校验，这里只做先后顺序）、结束不早于开始。
  */
+/**
+ * 「交作业」填报表单（站点 `#/assignment/:id` 的同构实现）。
+ *
+ * 不做二次确认弹窗：提交是"覆盖式"的，交错了当场再改一次即可，
+ * 反倒省掉一次多余的点击（站点本身也是点「提交」就发请求）。
+ */
+@Composable
+private fun WorkFormBody(
+    state: SecondClassWorkFormUi,
+    onState: (SecondClassWorkFormUi) -> Unit,
+    onPickAttachment: () -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = PagePadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (state.loading) {
+            Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                SystemLoadingState("正在读取已提交的作业…")
+            }
+            return@Column
+        }
+        if (state.error.isNotBlank()) {
+            Text(
+                text = state.error,
+                style = MaterialTheme.typography.bodySmall,
+                color = SemanticDanger,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        if (state.activityTitle.isNotBlank()) {
+            InsetGroupedSection(header = "所属活动") {
+                Column(Modifier.padding(16.dp)) {
+                    ApplicationInfoLine("活动名称", state.activityTitle)
+                }
+            }
+        }
+        InsetGroupedSection(
+            header = "作业内容",
+            footer = "最多 " + state.introduceLimit + " 字；正文与附件至少填一项。",
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassTextField(
+                    value = state.introduce,
+                    onValueChange = { text ->
+                        if (text.length <= state.introduceLimit) {
+                            onState(state.copy(introduce = text))
+                        }
+                    },
+                    placeholder = "记得交作业哟~",
+                    singleLine = false,
+                    minHeight = 120.dp,
+                )
+                Text(
+                    text = state.introduce.length.toString() + "/" + state.introduceLimit,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.End,
+                )
+            }
+        }
+        InsetGroupedSection(
+            header = "附件",
+            footer = "最多 " + state.attachmentLimit + " 个；图片单张不超过 8M。",
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.attachments.forEach { material ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = material.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "删除",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SemanticDanger,
+                            modifier = Modifier.clickable(
+                                enabled = !state.uploading && !state.submitting,
+                            ) { onRemoveAttachment(material.url) },
+                        )
+                    }
+                }
+                SystemSecondaryButton(
+                    text = if (state.uploading) "正在上传…" else "添加附件",
+                    onClick = onPickAttachment,
+                    enabled = !state.uploading && !state.submitting &&
+                        state.attachments.size < state.attachmentLimit,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        SystemPrimaryButton(
+            text = if (state.alreadySubmitted) "保存修改" else "提交作业",
+            onClick = onSubmit,
+            enabled = state.canSubmit,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (state.submitting) {
+            Text(
+                text = "正在提交…",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
 @Composable
 private fun DeclareFormBody(
     state: SecondClassDeclareFormUi,
@@ -2100,6 +2405,85 @@ private fun FilterSwitchRow(
     }
 }
 
+/**
+ * 详情页里的「作业」区（只有 `isSubmitWork == 1` 的活动才会被调用）。
+ *
+ * 站点的交互是「详情页 → 绿色交作业按钮 → 表单页」，这里保持一致：
+ * 未交时按钮写「交作业」，已交时写「查看 / 修改作业」并就地展示正文摘要与附件数量。
+ */
+@Composable
+private fun WorkSummarySection(
+    work: com.hnnujw.course.secondclass.SecondClassActivityWork?,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+    onOpenAttachment: (SecondClassAttachment) -> Unit,
+) {
+    InsetGroupedSection(
+        header = "作业",
+        footer = if (work == null) {
+            "该活动要求提交作业。正文不超过 300 字，附件最多 9 个。"
+        } else {
+            "已提交。再次进入可以修改内容与附件（站点复用同一个提交接口覆盖）。"
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = if (work == null) "还未提交作业" else "已提交作业",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (work == null) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            if (work != null) {
+                if (work.introduce.isNotBlank()) {
+                    Text(
+                        text = work.introduce,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (work.attachments.isNotEmpty()) {
+                    // 附件直接给行内入口：本站的附件 url 是直链（站点自己也是 window.open），
+                    // 不需要带 Authorization，所以复用详情页那套 AttachmentRow。
+                    work.attachments.forEachIndexed { index, material ->
+                        AttachmentRow(
+                            attachment = SecondClassAttachment(
+                                name = material.name,
+                                url = material.url,
+                                attachmentType = material.type,
+                            ),
+                            showDivider = index != work.attachments.lastIndex,
+                            onClick = {
+                                onOpenAttachment(
+                                    SecondClassAttachment(
+                                        name = material.name,
+                                        url = material.url,
+                                        attachmentType = material.type,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            SystemSecondaryButton(
+                text = if (work == null) "交作业" else "查看 / 修改作业",
+                onClick = onOpen,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
 // ── 详情 ──────────────────────────────────────────────────────────────────
 
 @Composable
@@ -2110,6 +2494,7 @@ private fun ActivityDetailBody(
     onCancelEnroll: (String) -> Unit,
     onOpenAttachment: (SecondClassAttachment) -> Unit,
     onScan: () -> Unit,
+    onOpenWork: (activityId: Int, activityTitle: String, alreadySubmitted: Boolean) -> Unit,
 ) {
     val bundle = ui.bundle
     when {
@@ -2129,6 +2514,7 @@ private fun ActivityDetailBody(
             onCancelEnroll = onCancelEnroll,
             onOpenAttachment = onOpenAttachment,
             onScan = onScan,
+            onOpenWork = onOpenWork,
         )
     }
 }
@@ -2143,10 +2529,16 @@ private fun DetailContent(
     onCancelEnroll: (String) -> Unit,
     onOpenAttachment: (SecondClassAttachment) -> Unit,
     onScan: () -> Unit,
+    onOpenWork: (activityId: Int, activityTitle: String, alreadySubmitted: Boolean) -> Unit,
 ) {
     var showEnrollDialog by rememberSaveable { mutableStateOf(false) }
     var showCancelDialog by rememberSaveable { mutableStateOf(false) }
     var showMyCode by rememberSaveable { mutableStateOf(false) }
+
+    // 整页共用一个 now：头部角标和底部按钮必须对同一时刻做判断，
+    // 否则跨过报名截止那一秒会出现「角标已截止、按钮还能点」。
+    val now = System.currentTimeMillis()
+    val status = detail.statusOf(now)
 
     Column(
         modifier = Modifier
@@ -2185,7 +2577,7 @@ private fun DetailContent(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                EnrollBadge(detail.enrollState)
+                StatusBadge(status)
             }
             DetailRow(Icons.Outlined.AccessTime, "活动时间", formatRange(detail.startTime, detail.endTime))
             DetailRow(
@@ -2205,6 +2597,42 @@ private fun DetailContent(
 
         detail.quotaProgress?.let { progress ->
             GlassProgressBar(progress = progress, tint = if (progress >= 1f) SemanticDanger else MaterialTheme.colorScheme.primary)
+        }
+
+        // 报名条件：接口给了哪个维度就摊开哪个；全空不渲染（见 SecondClassActivityDetail.enrollConditions）
+        val enrollConditions = detail.enrollConditions()
+        if (enrollConditions.isNotEmpty()) {
+            InsetGroupedSection(
+                header = "报名条件",
+                footer = "条件由主办方设置；不满足时报名会被驳回，拿不准就先联系负责人。",
+            ) {
+                enrollConditions.forEachIndexed { index, condition ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = condition.first,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(56.dp),
+                        )
+                        Text(
+                            text = condition.second,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
         }
 
         if (detail.applyRejectReason.isNotBlank()) {
@@ -2306,46 +2734,78 @@ private fun DetailContent(
             }
         }
 
+        // ── 作业 ────────────────────────────────────────────────────────
+        //
+        // 站点只在 isSubmitWork == 1 的活动上给"交作业"入口（截图里那颗绿色按钮），
+        // 列表接口的 isPostHomework 与它不等价，所以判据统一用详情里的 isSubmitWork。
+        if (detail.requiresWork) {
+            WorkSummarySection(
+                work = ui.work,
+                enabled = !ui.acting,
+                onOpen = { onOpenWork(detail.id, detail.name, ui.work != null) },
+                onOpenAttachment = onOpenAttachment,
+            )
+        }
+
         // 底部操作
-        val enrolled = detail.enrollState.isEnrolled
-        val pending = detail.enrollState == SecondClassEnrollState.Pending
-        val now = System.currentTimeMillis()
-        val quotaFull = (detail.quotaProgress ?: 0f) >= 1f
-        val enrollNotStarted = detail.enrollStartTime > 0 && now < detail.enrollStartTime
-        val enrollEnded = detail.enrollEndTime > 0 && now >= detail.enrollEndTime
-        val notEnrolled = detail.enrollState == SecondClassEnrollState.NotEnrolled
-        val canEnroll = notEnrolled && !quotaFull && !enrollEnded && !enrollNotStarted
+        //
+        // 旧实现只有「已满 / 已截止 / 未开始 / 立即报名 / 取消报名」五个分支，
+        // 驳回、已取消、状态未知、活动已结束这几种情况会**一个按钮都不渲染**，
+        // 详情页底部一片空白，用户根本不知道现在能不能操作。这里补成全覆盖：
+        // 任何状态都至少有一颗按钮或一条说明，且状态判定与头部角标同源。
+        val enrollWindowOpen = detail.enrollmentOpenOf(now)
+        val canApply = !status.isEnrolled &&
+            status != SecondClassActivityStatus.Pending &&
+            status != SecondClassActivityStatus.Ended &&
+            status != SecondClassActivityStatus.QuotaFull &&
+            enrollWindowOpen
+        val reApply = status == SecondClassActivityStatus.EnrollRejected ||
+            status == SecondClassActivityStatus.Canceled
         when {
-            notEnrolled && quotaFull -> SystemSecondaryButton(
-                text = "报名人数已满",
-                onClick = {},
-                enabled = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            notEnrolled && enrollEnded -> SystemSecondaryButton(
-                text = "报名已截止",
-                onClick = {},
-                enabled = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            notEnrolled && enrollNotStarted -> SystemSecondaryButton(
-                text = "报名未开始",
-                onClick = {},
-                enabled = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            canEnroll -> SystemPrimaryButton(
-                text = if (enrollFields.isEmpty()) "立即报名" else "填写报名信息",
+            canApply -> SystemPrimaryButton(
+                text = when {
+                    reApply -> "重新报名"
+                    enrollFields.isEmpty() -> "立即报名"
+                    else -> "填写报名信息"
+                },
                 onClick = {
                     if (enrollFields.isEmpty()) onEnroll(emptyList()) else showEnrollDialog = true
                 },
                 enabled = !ui.acting,
                 modifier = Modifier.fillMaxWidth(),
             )
-            pending || enrolled -> SystemSecondaryButton(
-                text = "取消报名",
-                onClick = { showCancelDialog = true },
-                enabled = !ui.acting,
+
+            // 已经报上名（或审核中）：活动没结束就给「取消报名」，结束了就只说明结果
+            status.isEnrolled || status == SecondClassActivityStatus.Pending -> {
+                if (status == SecondClassActivityStatus.Ended) {
+                    SystemSecondaryButton(
+                        text = "活动已结束",
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    SystemSecondaryButton(
+                        text = "取消报名",
+                        onClick = { showCancelDialog = true },
+                        enabled = !ui.acting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            else -> SystemSecondaryButton(
+                text = when (status) {
+                    SecondClassActivityStatus.QuotaFull -> "名额已满"
+                    SecondClassActivityStatus.EnrollEnded -> "报名已截止"
+                    SecondClassActivityStatus.EnrollNotStarted -> "报名未开始"
+                    SecondClassActivityStatus.Ended -> "活动已结束"
+                    SecondClassActivityStatus.EnrollRejected -> "报名被驳回"
+                    SecondClassActivityStatus.Canceled -> "已取消报名"
+                    else -> "暂不可报名"
+                },
+                onClick = {},
+                enabled = false,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

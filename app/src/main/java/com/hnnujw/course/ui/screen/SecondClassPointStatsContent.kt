@@ -1,5 +1,6 @@
 package com.hnnujw.course.ui.screen
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,12 +28,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hnnujw.course.secondclass.SecondClassModule
 import com.hnnujw.course.secondclass.SecondClassPointAnalysis
 import com.hnnujw.course.secondclass.SecondClassPointGroup
 import com.hnnujw.course.secondclass.SecondClassPointLedger
@@ -144,6 +152,172 @@ fun SecondClassPointStatsContent(
     }
 }
 
+// ── 学时雷达 ──────────────────────────────────────────────────────────────
+
+/**
+ * 学时雷达：把每个模块（分类）按「已得 / 要求」的比例画成一个多边形。
+ *
+ * 为什么值得单独占一块屏：模块之间是**并列**关系，一排进度条只能横着比长短，
+ * 看不出偏科；雷达的形状一眼就能看出哪几块顶满、哪几块塌着。
+ *
+ * 口径严格照 [SecondClassModule] 的语义，不做任何补算：
+ * - 最外圈 = 100% 要求值，内圈依次 75% / 50% / 25%；
+ * - 实心多边形 = 我的完成度 `mine / required`，超过 100% 按 100% 封顶；
+ * - 虚线多边形 = 全校平均 `average / required`，站点没给平均值时不画；
+ * - `required <= 0` 的模块算不出比例，直接不参与；顶点少于 3 个画不成图，整块隐藏。
+ */
+@Composable
+fun ModuleRadarCard(
+    modules: List<SecondClassModule>,
+    modifier: Modifier = Modifier,
+) {
+    val axes = remember(modules) { modules.filter { it.required > 0.0 }.take(8) }
+    if (axes.size < 3) return
+    val hasAverage = remember(axes) { axes.any { it.average > 0.0 } }
+    val shape = RoundedCornerShape(24.dp)
+    val accent = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val labelArgb = MaterialTheme.colorScheme.onSurface.toArgb()
+    val labelPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(com.hnnujw.course.ui.system.glassSurfaceColor())
+            .border(0.5.dp, com.hnnujw.course.ui.system.glassBorderColor(), shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "学时雷达",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "最外圈 = 学校要求",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+            )
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(236.dp),
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = minOf(size.width, size.height) / 2f - 40.dp.toPx()
+            if (radius <= 0f) return@Canvas
+            val step = (2.0 * kotlin.math.PI / axes.size).toFloat()
+            val labelPad = 10.dp.toPx()
+
+            fun vertex(index: Int, ratio: Float): Offset {
+                val angle = -kotlin.math.PI.toFloat() / 2f + step * index
+                return Offset(
+                    x = center.x + kotlin.math.cos(angle) * radius * ratio,
+                    y = center.y + kotlin.math.sin(angle) * radius * ratio,
+                )
+            }
+
+            fun polygon(ratioOf: (SecondClassModule) -> Float): Path {
+                val path = Path()
+                axes.forEachIndexed { index, module ->
+                    val point = vertex(index, ratioOf(module).coerceIn(0f, 1f))
+                    if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                }
+                path.close()
+                return path
+            }
+
+            // 网格：四层同心多边形（25% 一档），最外圈画重一点当作「要求线」
+            for (ring in 1..4) {
+                drawPath(
+                    path = polygon { ring / 4f },
+                    color = grid.copy(alpha = if (ring == 4) 0.75f else 0.35f),
+                    style = Stroke(width = if (ring == 4) 1.2.dp.toPx() else 1.dp.toPx()),
+                )
+            }
+            // 轴线
+            for (index in axes.indices) {
+                drawLine(
+                    color = grid.copy(alpha = 0.35f),
+                    start = center,
+                    end = vertex(index, 1f),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+
+            // 全校平均：虚线。只在站点真的给了平均值时画，否则会画出贴着圆心的假环。
+            if (hasAverage) {
+                drawPath(
+                    path = polygon { (it.average / it.required).toFloat() },
+                    color = muted.copy(alpha = 0.8f),
+                    style = Stroke(
+                        width = 1.2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(5.dp.toPx(), 4.dp.toPx()),
+                        ),
+                    ),
+                )
+            }
+
+            // 我的完成度：填充 + 描边 + 每个顶点一个小圆点
+            val mineRatio: (SecondClassModule) -> Float = { (it.mine / it.required).toFloat() }
+            drawPath(polygon(mineRatio), accent.copy(alpha = 0.16f))
+            drawPath(polygon(mineRatio), accent, style = Stroke(width = 2.dp.toPx()))
+            axes.forEachIndexed { index, module ->
+                drawCircle(
+                    color = accent,
+                    radius = 3.dp.toPx(),
+                    center = vertex(index, mineRatio(module).coerceIn(0f, 1f)),
+                )
+            }
+
+            // 轴标签用原生 paint 画，省掉一层 Text 布局。
+            labelPaint.textSize = 11.sp.toPx()
+            labelPaint.color = labelArgb
+            axes.forEachIndexed { index, module ->
+                val angle = -kotlin.math.PI.toFloat() / 2f + step * index
+                val cs = kotlin.math.cos(angle)
+                val sn = kotlin.math.sin(angle)
+                labelPaint.textAlign = when {
+                    cs > 0.25f -> android.graphics.Paint.Align.LEFT
+                    cs < -0.25f -> android.graphics.Paint.Align.RIGHT
+                    else -> android.graphics.Paint.Align.CENTER
+                }
+                val x = center.x + cs * (radius + labelPad)
+                val y = center.y + sn * (radius + labelPad) +
+                    if (sn > 0.5f) 8.dp.toPx() else if (sn < -0.5f) -8.dp.toPx() else 0f
+                val text = if (module.name.length > 6) module.name.take(5) + "…" else module.name
+                drawContext.canvas.nativeCanvas.drawText(
+                    text,
+                    x,
+                    y - (labelPaint.ascent() + labelPaint.descent()) / 2f,
+                    labelPaint,
+                )
+            }
+        }
+
+        Text(
+            text = if (hasAverage) {
+                "实线 = 我的完成度　虚线 = 全校平均　顶点 = 100% 要求"
+            } else {
+                "实线 = 我的完成度　顶点 = 100% 要求"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = muted,
+        )
+    }
+}
 // ── 对账卡片 ──────────────────────────────────────────────────────────────
 
 /**
