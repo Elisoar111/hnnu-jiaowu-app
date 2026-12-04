@@ -45,6 +45,7 @@ import com.hnnujw.course.ui.system.GlassPageScaffold
 import com.hnnujw.course.ui.system.GlassProgressBar
 import com.hnnujw.course.ui.system.GlassSubpage
 import com.hnnujw.course.ui.system.GlassToaster
+import com.hnnujw.course.ui.system.SystemConfirmDialog
 import com.hnnujw.course.ui.system.rememberGlassAccessibilityMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -109,7 +110,9 @@ fun PracticeScreen(
     // ── 抗进程死亡 ────────────────────────────────────────────────────────
     // 题号走 rememberSaveable：进程被系统回收后重建时，用户回到的是**同一题**，
     // 而不是被踢回第一题。以前全模块没有一个 rememberSaveable，切后台久了就全丢。
-    var index by rememberSaveable { mutableIntStateOf(initialIndex) }
+    var index by rememberSaveable {
+        mutableIntStateOf(initialIndex.coerceIn(0, (session.total - 1).coerceAtLeast(0)))
+    }
     // 作答与判分状态：PracticeSession 是内存对象，进程死了就没了。这里把它的快照
     // （JSON，见 PracticeSession.exportState）一并存进 saved state，重建会话后灌回去。
     var answersSnapshot by rememberSaveable { mutableStateOf(initialSnapshot) }
@@ -122,6 +125,8 @@ fun PracticeScreen(
     // 加一个 ReviewPage：总结页要显示本次答题明细，而明细只有这个会话知道；
     // 上抛成新页面就得把整个 session 也传出去，等于把会话的生命周期摊到宿主里。
     var summary by remember { mutableStateOf<PracticeSummary?>(null) }
+    // 交卷二次确认的开关：只在还有没答的题时才置 true（见 requestSubmit）。
+    var confirmSubmit by remember { mutableStateOf(false) }
 
     /**
      * 批量落库：整批一个事务。交卷补判 N 题不再起 N 个协程开 N 个独立事务。
@@ -177,6 +182,24 @@ fun PracticeScreen(
             durationSeconds = session.timing.durationSeconds,
             timedOut = timedOut
         )
+    }
+
+    /**
+     * 「交卷」的唯一入口：还有没答的题时先问一句。
+     *
+     * 交卷是**不可撤销**的：summary 一旦非空，整屏换成总结页，练习页再也回不去。
+     * 而「交卷」既常驻在底栏、又是答题卡底部的全宽主按钮 —— 手指划过就结束一整轮，
+     * 上一轮的进度也随之作废。所以在真有题没答时拦一下（把还剩几题说清楚，
+     * 比一句「确定吗」有用）；已答满时不拦，那时弹窗只是多一次点击。
+     *
+     * 限时考试到点的那条路径**不走这里**：那是系统收卷，没有「继续作答」可选项。
+     */
+    fun requestSubmit() {
+        if (!session.memorize && session.answeredCount < session.total) {
+            confirmSubmit = true
+        } else {
+            submit()
+        }
     }
 
     // ── 限时考试：到点自动交卷 + 两次警告 ────────────────────────────────
@@ -247,6 +270,9 @@ fun PracticeScreen(
     val scrollState = rememberScrollState()
     LaunchedEffect(index) {
         val q = session.questions.getOrNull(index) ?: return@LaunchedEffect
+        // 🔴 先清掉上一题的状态再异步读库：读库要走 IO，翻页瞬间若不先清，
+        // 新题会顶着上一题"已收藏"的实心星星显示一帧，看着像随手指点错了题。
+        ui.favorite = false
         ui.favorite = withContext(Dispatchers.IO) { db.isFavorite(q.bankId, q.id) }
         ui.showAi = false
         ai.resetForNewQuestion(keepHistory = ReviewPrefs.isKeepAiHistory(context))
@@ -319,12 +345,11 @@ fun PracticeScreen(
     Box(Modifier.fillMaxSize()) {
     GlassPageScaffold(
         title = title,
-        subtitle = if (session.total == 0) {
-            null
-        } else {
-            "第 ${index + 1} / ${session.total} 题 · 正确率 ${(session.accuracy * 100).toInt()}%"
-            // 倒计时不再放 subtitle：它每秒变一次，留在顶层标题里整个页面陪着闪。
-            // 显示在下面进度条一行的行尾（ExamCountdownText），只重组它自己。
+        subtitle = when {
+            session.total == 0 -> null
+            session.memorize -> "背题模式 · 答案与解析直接展示"
+            session.timing.isTimed -> "限时考试 · 交卷后查看对错"
+            else -> "逐题练习 · 判分后查看解析"
         },
         onBack = onBack
     ) { padding ->
@@ -350,56 +375,29 @@ fun PracticeScreen(
                     bottom = padding.calculateBottomPadding() + 8.dp
                 )
         ) {
+            PracticeProgressHeader(
+                session = session,
+                version = ui.answerVersion,
+                index = index
+            )
+            AnswerSheetTrigger(
+                session = session,
+                version = ui.answerVersion,
+                autoNext = ui.autoNext,
+                onAutoNextChange = { enabled ->
+                    ui.autoNext = enabled
+                    ReviewPrefs.setAutoNext(context, enabled)
+                },
+                onOpen = { ui.showAnswerSheet = true }
+            )
+
+            // 只有题干与选项滚动；进度、答题卡入口和底部操作始终固定。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(scrollState)
             ) {
-                // 进度条：走玻璃件的弹簧动画，与课表/成绩页同一条观感。
-                //
-                // 🔴 显示的是**作答进度**（已答/总题数），不是正确率 —— 正确率已经
-                // 在副标题里了，进度条再放一份既重复又误导：答一半全对时条是满的，
-                // 用户会以为"做完了"。限时考试的剩余时间显示在同一行行尾。
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    GlassProgressBar(
-                        progress = if (session.total == 0) 0f
-                        else session.answeredCount.toFloat() / session.total,
-                        modifier = Modifier.weight(1f),
-                        height = 4.dp
-                    )
-                    if (session.timing.isTimed) {
-                        ExamCountdownText(
-                            totalSeconds = session.timing.durationSeconds,
-                            startedAt = session.startedAt
-                        )
-                    }
-                }
-
-                // 答题卡：点一下打开独立页面跳题（2026-10 用户要求改成弹窗形态）。
-                //
-                // 🔴 从"页内 FlowRow 折叠"改成独立页，直接消灭了一个结构性风险：页内版本
-                // 处在 `Column(Modifier.verticalScroll(...))` 里，任何同轴懒加载容器都会收到
-                // `maxHeight = Infinity` 并在测量阶段抛异常崩进程（就是"点开始练习退回课表页"
-                // 那个事故）。独立页里没有外层滚动，于是可以用 `LazyVerticalGrid` 真正懒加载 ——
-                // 内置题库最大 320 题，页内版本必须一次性测量全部格子。
-                AnswerSheetTrigger(
-                    session = session,
-                    version = ui.answerVersion,
-                    autoNext = ui.autoNext,
-                    onAutoNextChange = { enabled ->
-                        ui.autoNext = enabled
-                        ReviewPrefs.setAutoNext(context, enabled)
-                    },
-                    onOpen = { ui.showAnswerSheet = true }
-                )
-
                 if (ui.showAnswerSheet) {
                     GlassSubpage(onDismiss = { ui.showAnswerSheet = false }) { close ->
                         AnswerSheetPage(
@@ -411,7 +409,7 @@ fun PracticeScreen(
                             memorize = session.memorize,
                             onSubmit = {
                                 close()
-                                submit()
+                                requestSubmit()
                             },
                             onJump = { target ->
                                 index = target
@@ -482,7 +480,12 @@ fun PracticeScreen(
                         memorize = session.memorize,
                         // 限时考试中途不揭晓对错与解析：看到"答错了 + 正确答案"就等于
                         // 把答案提前给了考生，后面几题的正确率会被污染。
-                        hideVerdict = session.timing.isTimed
+                        hideVerdict = session.timing.isTimed,
+                        // 选项下方那颗「确认答案」不再出现：底部导航栏已经常驻同一颗按钮，
+                        // 同一屏两个「确认答案」既重复又容易点错（2026-12 用户反馈）。
+                        // 多选题的「选完全部答案后点底部确认」提示仍由 QuestionCard 自己给出，
+                        // 因为它描述的就是底部那颗按钮。
+                        showConfirm = false
                     )
                 }
             }
@@ -499,40 +502,24 @@ fun PracticeScreen(
             // 🔴 右侧那颗会在这三种之间切换（下一题 / 完成 / 提交），**高度必须跟着变**：
             // 主按钮 48dp、次级 42dp，而 Row 默认按顶部对齐 —— 不显式抬高次级那颗，
             // 底部就会露出参差的一截（2026-10 按钮排版统一时修）。
-            val canSubmit = !session.memorize && isLast
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SecondaryAction(
-                    text = "上一题",
-                    enabled = index > 0,
-                    onClick = { index-- },
-                    height = ConfirmButtonHeight,
-                    modifier = Modifier.weight(1f)
-                )
-                if (canSubmit) {
-                    ConfirmButton(
-                        text = "提交",
-                        enabled = true,
-                        onClick = { submit() },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    SecondaryAction(
-                        text = if (isLast) "完成" else "下一题",
-                        enabled = true,
-                        onClick = {
-                            if (isLast) onFinished(session.result()) else index++
-                        },
-                        height = ConfirmButtonHeight,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            val currentAnswer = remember(question, ui.answerVersion) { session.answerOf(question) }
+            val currentJudged = remember(question, ui.answerVersion) { session.isJudged(question) }
+            PracticeNavigationBar(
+                memorize = session.memorize,
+                isLast = isLast,
+                canGoBack = index > 0,
+                needsConfirmation = !session.memorize && !currentJudged,
+                canConfirm = currentAnswer.isNotBlank(),
+                onPrevious = { if (index > 0) index-- },
+                onConfirm = {
+                    val correct = session.judge(question)
+                    ui.answerVersion++
+                    record(question, correct)
+                },
+                onNext = { if (index < session.total - 1) index++ },
+                onSubmit = { requestSubmit() },
+                onFinish = { onFinished(session.result()) }
+            )
         }
     }
 
@@ -542,6 +529,22 @@ fun PracticeScreen(
             busy = ai.busy,
             contentDescription = "AI 讲解",
             onClick = { if (ai.configured) ui.showAi = true else onOpenAiSettings() }
+        )
+    }
+
+    // ── 交卷确认 ──────────────────────────────────────────────────────────
+    //
+    // 只有确实还有没答的题时才可能为 true（见 requestSubmit）。
+    if (confirmSubmit) {
+        SystemConfirmDialog(
+            title = "还有 ${session.total - session.answeredCount} 题没作答",
+            text = "交卷后这一轮就结束了，没答的题会记成未作答，正确率只按已答的题算。",
+            confirmText = "仍然交卷",
+            onConfirm = {
+                confirmSubmit = false
+                submit()
+            },
+            onDismiss = { confirmSubmit = false }
         )
     }
 

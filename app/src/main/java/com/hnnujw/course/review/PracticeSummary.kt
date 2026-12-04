@@ -113,11 +113,19 @@ fun elapsedSeconds(startedAt: Long, nowMillis: Long): Int {
  * @param accuracyPercent 正确率（0..100）
  * @param judged 已判分的题数。为 0 时说明这轮压根没作答，不能按"正确率 0%"发鼓励语 ——
  *   那两件事对用户是完全不同的意思（一个是"还没开始"，一个是"全错"）。
- * @param total 本轮总题数。
+ * @param total 本轮总题数。`judged < total` 时它决定的是**完成度**，不是掌握程度 ——
+ *   只答了两题就交卷的人需要的是「还有几题没做」，不是「你已经吃透了」。
  */
 fun encouragementFor(accuracyPercent: Int, judged: Int, total: Int): String = when {
     total <= 0 -> "这一轮没有题目。"
     judged <= 0 -> "这一轮还没有作答记录 —— 先做几道题再提交吧。"
+    // 🔴 答得少就别评价「掌握程度」：答 1 题全对 ≠ 这个题库吃透了。
+    // 实机复查踩过：8 题只答 1 题、正确率 100%，总结页大字写着「这个题库你已经吃透了」。
+    judged * 2 <= total ->
+        "这一轮只答了 $judged/$total 题，正确率是按已答的题算的 —— 剩下的刷完，数字才作数。"
+    // 答了一大半、正确率也漂亮：允许夸，但要把没答的题数出来，别让它看着像满分。
+    judged < total && accuracyPercent >= 95 ->
+        "答对的都对了，不过还有 ${total - judged} 题没作答，把这几道补上才算吃透。"
     accuracyPercent >= 95 -> "几乎全对，这个题库你已经吃透了。"
     accuracyPercent >= 85 -> "非常棒，手感很稳，保持住。"
     accuracyPercent >= 70 -> "不错，大部分都拿下了 —— 把错的几道再过一遍就稳了。"

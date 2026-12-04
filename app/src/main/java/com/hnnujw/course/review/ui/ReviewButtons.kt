@@ -77,12 +77,22 @@ fun SecondaryAction(
     LiquidButton(
         onClick = onClick,
         enabled = enabled,
-        style = LiquidButtonStyle.Tinted,
+        // 🔴 次级操作走中性玻璃（Surface），不用 Tinted。
+        // Tinted 是主色胶囊：底栏三颗按钮全是蓝色时，「上一题 / 下一题」和实心主按钮
+        // 抢同一档强调，一进页面看到的反而是两个不用点的按钮（2026-12 真机复查）。
+        // 中性玻璃把强调全部让给主按钮，主次才立得住。
+        style = LiquidButtonStyle.Surface,
         shape = Capsule(),
         minHeight = height,
         modifier = modifier.height(height)
     ) {
-        Text(text = text, fontSize = 14.sp, lineHeight = 18.sp)
+        Text(
+            text = text,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.9f else 0.4f)
+        )
     }
 }
 

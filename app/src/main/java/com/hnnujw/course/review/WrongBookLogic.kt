@@ -13,6 +13,67 @@ package com.hnnujw.course.review
  *  3. 「到期」判据复用 [isDue]（`dueAt <= 0` 恒为到期），与「今日待复习」入口同一套。
  */
 
+/**
+ * 错题本里出现过错题的章节及其题数，按章节自然序排列（复用 [sortChaptersWithCount]）。
+ *
+ * 空章节名的题归到「未分章」一组传给界面，避免出现一个点不动的空芯片。
+ */
+fun wrongChapterCounts(
+    entries: List<ReviewDatabase.WrongBookEntry>
+): List<Pair<String, Int>> {
+    val counts = LinkedHashMap<String, Int>()
+    for (entry in entries) {
+        val name = entry.question.chapter.ifBlank { UNCHAPTERED_LABEL }
+        counts[name] = (counts[name] ?: 0) + 1
+    }
+    return sortChaptersWithCount(counts.map { it.key to it.value })
+}
+
+/** 空章节名的错题在筛选里显示成这一档（它不是真的「未分章」章节，只是缺字段）。 */
+const val UNCHAPTERED_LABEL = "未分章"
+
+/**
+ * 按章节筛选错题。
+ *
+ * [chapters] 为空 = 全部章节（与 [PracticeLaunch.chapters] 的空集语义一致，
+ * 也和题库详情页的章节多选同一套口径）—— 用户在错题本里不勾章节时就该看到全部，
+ * 而不是看到空列表。
+ */
+fun filterWrongByChapter(
+    entries: List<ReviewDatabase.WrongBookEntry>,
+    chapters: Set<String>
+): List<ReviewDatabase.WrongBookEntry> {
+    if (chapters.isEmpty()) return entries
+    return entries.filter {
+        val name = it.question.chapter.ifBlank { UNCHAPTERED_LABEL }
+        name in chapters
+    }
+}
+
+/**
+ * 收藏题里出现过的章节及其题数，按章节自然序排列。
+ *
+ * 与 [wrongChapterCounts] 同一套口径（空章节归入 [UNCHAPTERED_LABEL]），
+ * 只是输入是收藏题本身 —— 收藏没有掌握度，所以这里不需要 WrongBookEntry。
+ */
+fun favoriteChapterCounts(questions: List<ReviewQuestion>): List<Pair<String, Int>> {
+    val counts = LinkedHashMap<String, Int>()
+    for (q in questions) {
+        val name = q.chapter.ifBlank { UNCHAPTERED_LABEL }
+        counts[name] = (counts[name] ?: 0) + 1
+    }
+    return sortChaptersWithCount(counts.map { it.key to it.value })
+}
+
+/** 按章节筛选收藏题；[chapters] 为空 = 全部章节。 */
+fun filterFavoriteByChapter(
+    questions: List<ReviewQuestion>,
+    chapters: Set<String>
+): List<ReviewQuestion> {
+    if (chapters.isEmpty()) return questions
+    return questions.filter { it.chapter.ifBlank { UNCHAPTERED_LABEL } in chapters }
+}
+
 /** 按状态筛选。 */
 fun filterWrongEntries(
     entries: List<ReviewDatabase.WrongBookEntry>,

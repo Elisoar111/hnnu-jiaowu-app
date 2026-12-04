@@ -78,13 +78,25 @@ internal fun SummaryPane(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${summary.accuracyPercent}%",
-                        fontSize = 40.sp,
-                        lineHeight = 46.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.primary
-                    )
+                    Column {
+                        Text(
+                            text = "${summary.accuracyPercent}%",
+                            fontSize = 40.sp,
+                            lineHeight = 46.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.primary
+                        )
+                        // 有未作答的题时把分母写出来：40sp 的「100%」挨着「未作答 7」，
+                        // 不写清分母就像整轮几乎满分（实机复查踩过）。
+                        if (summary.unjudged > 0) {
+                            Text(
+                                text = "按已答的 ${summary.judged} 题算",
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = summary.tallyLabel,

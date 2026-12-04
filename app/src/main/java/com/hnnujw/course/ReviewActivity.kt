@@ -167,7 +167,10 @@ private fun ReviewFlow(
     var resumeSnapshot by rememberSaveable { mutableStateOf("") }
     var resume by remember { mutableStateOf<PracticeResume.Snapshot?>(null) }
     LaunchedEffect(page) {
-        if (page is ReviewPage.Home) {
+        // 首页与题库详情页都要用到这份存档：前者给"继续上次练习"卡片，
+        // 后者在属于本题库时也放一张同样的卡。只在 Home 读的话，从详情页进来
+        // resume 恒为 null，那张卡永远不会出现。
+        if (page is ReviewPage.Home || page is ReviewPage.BankDetail) {
             resume = withContext(Dispatchers.IO) { PracticeResume.load(context) }
         }
     }
@@ -207,7 +210,10 @@ private fun ReviewFlow(
                 mode = launch.mode,
                 onlyWrong = launch.onlyWrong,
                 onlyFavorite = launch.onlyFavorite,
-                dueOnly = launch.dueOnly
+                dueOnly = launch.dueOnly,
+                // 考试限题（0=全部）。顺序模式会把 LIMIT 下推进 SQL，
+                // 乱序模式则在 Kotlin 层重排后再截断 —— 两种都由 pickQuestions 负责。
+                limit = launch.questionLimit
             )
         }
         if (questions.isEmpty()) return null
@@ -368,7 +374,22 @@ private fun ReviewFlow(
                         startPractice(launch, ReviewPage.BankDetail(bankId))
                     },
                     onOpenWrongBook = { page = ReviewPage.WrongBook(bankId) },
-                    onOpenFavorites = { page = ReviewPage.Favorites(bankId) }
+                    onOpenFavorites = { page = ReviewPage.Favorites(bankId) },
+                    // 只把**属于本题库**的存档交出去：在 A 库详情页看到 B 库的续练卡片，
+                    // 点下去会打开另一门课的一轮练习，那是纯粹的惊吓。
+                    resume = resume?.takeIf { it.launch.bankId == bankId && !it.launch.onlyWrong && !it.launch.onlyFavorite },
+                    onResumePractice = {
+                        val saved = resume?.takeIf { it.launch.bankId == bankId } ?: return@BankDetailScreen
+                        resumeIndex = saved.index
+                        resumeSnapshot = saved.answers
+                        practiceTitle = saved.title
+                        practiceReturnTo = ReviewPage.BankDetail(bankId)
+                        launchEncoded = saved.launch.encode()
+                        practiceStartedAt = saved.startedAt
+                        practiceSeed = saved.seed
+                        session = null
+                        page = ReviewPage.Practice
+                    }
                 )
             }
             is ReviewPage.WrongBook -> {

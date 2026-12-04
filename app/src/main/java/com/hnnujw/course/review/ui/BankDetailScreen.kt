@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -33,7 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hnnujw.course.review.ALL_CHAPTERS_LABEL
@@ -41,6 +46,7 @@ import com.hnnujw.course.review.CustomDurationMinutes
 import com.hnnujw.course.review.ExamDurationPresetsMinutes
 import com.hnnujw.course.review.PracticeLaunch
 import com.hnnujw.course.review.PracticeModeOption
+import com.hnnujw.course.review.PracticeResume
 import com.hnnujw.course.review.ReviewDatabase
 import com.hnnujw.course.review.ReviewMode
 import com.hnnujw.course.review.ReviewPrefs
@@ -55,7 +61,11 @@ import com.hnnujw.course.ui.system.GlassLoadingState
 import com.hnnujw.course.ui.system.GlassOptionWheelDialog
 import com.hnnujw.course.ui.system.GlassPageScaffold
 import com.hnnujw.course.ui.system.GlassStatChip
+import com.hnnujw.course.ui.system.GlassTextField
 import com.hnnujw.course.ui.system.LiquidSwitch
+import com.hnnujw.course.ui.system.SystemDialog
+import com.hnnujw.course.ui.system.SystemPrimaryButton
+import com.hnnujw.course.ui.system.SystemSecondaryButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -97,7 +107,15 @@ fun BankDetailScreen(
     /** 打开错题本页面（查看该库的错题，而不是直接开练）。 */
     onOpenWrongBook: () -> Unit,
     /** 打开收藏页（查看该库收藏的题，并从这里开练）。 */
-    onOpenFavorites: () -> Unit
+    onOpenFavorites: () -> Unit,
+    /**
+     * 「继续上次练习」的存档 —— 宿主只在它**属于本题库**时传进来。
+     *
+     * 首页早就有这张卡，但从首页点进某个题库之后就看不到了：用户刚在题库详情页
+     * 停下、想接着上次那轮刷，还得先退回首页。入口应该出现在他正在找的地方。
+     */
+    resume: PracticeResume.Snapshot? = null,
+    onResumePractice: () -> Unit = {}
 ) {
     val db = remember { ReviewDatabase.get(context) }
     var bankName by remember { mutableStateOf("") }
@@ -107,13 +125,20 @@ fun BankDetailScreen(
 
     // 章节多选（空集 = 全部章节）与折叠状态都是界面状态。
     var selectedChapters by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var chaptersExpanded by remember { mutableStateOf(true) }
+    // 默认**折叠**：绝大多数人直接练全部章节，展开的章节列表只是把开练往下推。
+    // 折叠头上已经写明"全部章节 · N 题"，要看章节点一下即可。
+    var chaptersExpanded by remember { mutableStateOf(false) }
     // 练习模式（滚轮下标，对应 PracticeModeOption.entries）与考试时长（分钟）。
     var modeIndex by remember { mutableIntStateOf(0) }
     var durationMinutes by remember { mutableIntStateOf(DefaultExamMinutes) }
     var showModePicker by remember { mutableStateOf(false) }
     var showDurationPicker by remember { mutableStateOf(false) }
     var showCustomDurationPicker by remember { mutableStateOf(false) }
+    // 考试从题库里抽多少题（0 = 全部）。只对「考试」有意义，其余模式不看它。
+    var questionLimit by remember { mutableIntStateOf(0) }
+    // 抽题数量由用户直接填数字，不再走预设滚轮；limitInput 是输入框原文（空串 = 全部）。
+    var showLimitInput by remember { mutableStateOf(false) }
+    var limitInput by remember { mutableStateOf("") }
     // 「选项乱序」是**偏好级**开关（存 ReviewPrefs），不是本轮参数 ——
     // 用户调一次就该一直生效，不该每轮重选。所以这里读一次、改动即落盘。
     var shuffleOptions by remember { mutableStateOf(ReviewPrefs.isShuffleOptions(context)) }
@@ -133,53 +158,88 @@ fun BankDetailScreen(
         loaded = true
     }
 
+    // —— 派生状态提前算：底部固定操作栏要用到它们（模式、范围、题数），
+    // 不能再像上一版那样等进了 content lambda 才定义。
+    val ov = overview
+    // 章节列表可能被重算，把选择里已经不存在的章节剔掉 —— 否则会显示"已选 2 章"
+    // 但实际只抽到 1 章的题。
+    val validChapters = remember(chapters, selectedChapters) {
+        selectedChapters.intersect(chapters.map { it.first }.toSet())
+    }
+    val selectedCount = selectedChapterQuestionCount(chapters, validChapters)
+    val mode = PracticeModeOption.entries[modeIndex.coerceIn(0, PracticeModeOption.entries.lastIndex)]
+    val params = resolvePracticeParams(mode, durationMinutes, questionLimit)
+    // 题数不可能超过当前章节选择里的题数：选了 5 题的章节却要抽 20 题时，
+    // 按钮上必须显示真实的 5，否则"开始练习（20 题）"点进去只有 5 题。
+    // 归一成 0 也算语义正确："要的比有的多"就是"全考"。
+    val effectiveLimit = if (questionLimit in 1 until selectedCount) questionLimit else 0
+    val effectiveCount = if (effectiveLimit > 0) effectiveLimit else selectedCount
+
+    // 所有开练入口共用的一组参数：当前章节选择 + 当前模式。
+    fun launch(
+        mode: ReviewMode = ReviewMode.SEQUENTIAL,
+        memorize: Boolean = false,
+        onlyWrong: Boolean = false,
+        dueOnly: Boolean = false,
+        onlyFavorite: Boolean = false,
+        timedSeconds: Int = 0,
+        limit: Int = 0
+    ) = onStartPractice(
+        PracticeLaunch(
+            bankId = bankId,
+            chapters = resolveSelectedChapters(validChapters),
+            mode = mode,
+            onlyWrong = onlyWrong,
+            dueOnly = dueOnly,
+            onlyFavorite = onlyFavorite,
+            memorize = memorize,
+            durationSeconds = timedSeconds,
+            questionLimit = limit
+        )
+    )
+
     GlassPageScaffold(
         title = bankName.ifBlank { "题库" },
         subtitle = overview?.let { "${it.total} 题" },
-        onBack = onBack
+        onBack = onBack,
+        // 🔴 开练按钮改成固定在底部：上一版它夹在"练习模式"卡片末尾，章节一多、
+        // 或者把章节列表展开之后，就得往下滚才点得到 —— 而这是本页唯一的主动作。
+        // 底栏同时承担"我现在选了什么"的摘要，滚到哪儿都不会丢。
+        bottomBar = {
+            if (loaded && ov != null) {
+                BankDetailBottomBar(
+                    summary = "${mode.label} · ${chapterSelectionLabel(validChapters)}",
+                    startText = if (selectedCount > 0) "开始练习（$effectiveCount 题）" else "开始练习",
+                    canStart = selectedCount > 0,
+                    emptyHint = if (selectedCount > 0) null
+                    else "这个题库里没有可练的题 —— 先到「题库仓库 → 题库管理」里导入或添加题目。",
+                    resumeText = resume?.let { "继续第 ${it.index + 1} 题" },
+                    onResume = onResumePractice,
+                    onStart = {
+                        launch(
+                            mode = params.mode,
+                            memorize = params.memorize,
+                            timedSeconds = params.durationSeconds,
+                            limit = effectiveLimit
+                        )
+                    }
+                )
+            }
+        }
     ) { padding ->
         if (!loaded) {
             GlassLoadingState(text = "正在读取题库…")
             return@GlassPageScaffold
         }
-        val ov = overview ?: return@GlassPageScaffold
-        // 章节列表可能被重算，把选择里已经不存在的章节剔掉 —— 否则会显示"已选 2 章"
-        // 但实际只抽到 1 章的题。
-        val validChapters = remember(chapters, selectedChapters) {
-            selectedChapters.intersect(chapters.map { it.first }.toSet())
-        }
-        val selectedCount = selectedChapterQuestionCount(chapters, validChapters)
-        val mode = PracticeModeOption.entries[modeIndex.coerceIn(0, PracticeModeOption.entries.lastIndex)]
-        val params = resolvePracticeParams(mode, durationMinutes)
-
-        // 所有开练入口共用的一组参数：当前章节选择 + 当前模式。
-        fun launch(
-            mode: ReviewMode = ReviewMode.SEQUENTIAL,
-            memorize: Boolean = false,
-            onlyWrong: Boolean = false,
-            dueOnly: Boolean = false,
-            onlyFavorite: Boolean = false,
-            timedSeconds: Int = 0
-        ) = onStartPractice(
-            PracticeLaunch(
-                bankId = bankId,
-                chapters = resolveSelectedChapters(validChapters),
-                mode = mode,
-                onlyWrong = onlyWrong,
-                dueOnly = dueOnly,
-                onlyFavorite = onlyFavorite,
-                memorize = memorize,
-                durationSeconds = timedSeconds
-            )
-        )
+        if (ov == null) return@GlassPageScaffold
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
                     top = padding.calculateTopPadding() + 8.dp,
-                    // 🔴 底部必须吃掉 scaffold 的 bottom inset。上一版只 pad 了 top，
-                    // 末位内容被系统导航条压住，表现为"底部内容被截断、要上滑才看得全"。
+                    // 底部只留一点呼吸位：系统导航条与底栏之间的安全距离由脚手架 +
+                    // 底栏自己的 navigationBarsPadding 吃掉，这里再加 24.dp 只是留白。
                     bottom = padding.calculateBottomPadding() + 24.dp,
                     start = 16.dp,
                     end = 16.dp
@@ -189,14 +249,8 @@ fun BankDetailScreen(
         ) {
             // —— ① 概况
             Card(entranceGroup = 0) {
-                Text(
-                    text = bankName.ifBlank { "题库" },
-                    fontSize = 17.sp,
-                    lineHeight = 23.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(12.dp))
+                // 题库名**不再写在卡里**：顶栏大标题已经写着同一个名字，
+                // 同一屏重复两遍只是把第一张卡撑高一行。概况卡只留三个数。
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassStatChip(
                         value = "${ov.total}",
@@ -247,7 +301,7 @@ fun BankDetailScreen(
 
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "可多选：勾中的章节会一起抽题。全部不勾等于「全部章节」。",
+                    text = "可多选；一个都不勾等于「全部章节」。",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -292,38 +346,27 @@ fun BankDetailScreen(
                         enabled = true,
                         onClick = { showDurationPicker = true }
                     )
+                    Spacer(Modifier.height(8.dp))
+                    // 抽题数量：模拟卷不必把整本刷完，题数由用户自己填（不设预设档）。
+                    PickerField(
+                        label = "抽题数量",
+                        value = questionLimitLabel(questionLimit, selectedCount),
+                        enabled = selectedCount > 0,
+                        onClick = {
+                            limitInput = if (questionLimit in 1 until selectedCount) questionLimit.toString() else ""
+                            showLimitInput = true
+                        }
+                    )
                 }
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = mode.hint(durationMinutes),
+                    text = mode.hint(durationMinutes, effectiveLimit),
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(Modifier.height(12.dp))
-                ConfirmButton(
-                    text = if (selectedCount > 0) "开始练习（$selectedCount 题）" else "开始练习",
-                    enabled = selectedCount > 0,
-                    onClick = {
-                        launch(
-                            mode = params.mode,
-                            memorize = params.memorize,
-                            timedSeconds = params.durationSeconds
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (selectedCount == 0) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "这个题库里没有可练的题 —— 先到「题库仓库 → 题库管理」里导入或添加题目。",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
 
                 Spacer(Modifier.height(14.dp))
                 // 选项乱序：偏好级开关，改一次一直生效。
@@ -343,8 +386,7 @@ fun BankDetailScreen(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "打乱同一道题里 A/B/C/D 的排列。答案、错题本、记录都不受影响；" +
-                                "但解析正文里若写死了「A 项」这类字母，可能对不上。",
+                            text = "打乱同一道题里 A/B/C/D 的排列；解析里写死「A 项」的地方可能对不上。",
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -361,38 +403,23 @@ fun BankDetailScreen(
                 }
             }
 
-            // —— ④ 错题本 / 收藏：两个独立入口，跳页查看
+            // —— ④ 查看：错题本 / 收藏
+            //
+            // 上一版是两颗等分胶囊 + 一段说明，占了近半屏却只放了两个跳转。改成设置页
+            // 式的两行列表：左标题、右计数 + 箭头。同样两个入口，高度少一半，读起来也
+            // 更像"能进去的页面"，而不是"两个按钮"。
             Card(entranceGroup = 3) {
                 SectionHeader("查看")
-                Spacer(Modifier.height(10.dp))
-                // 两颗胶囊**等分整行**（各 weight(1f)），不再按内容宽度挤在左侧 ——
-                // 数字不大时右边留一大片空白，与本页其他卡片的按钮排法也不一致。
-                // "错题本（N）"这种标签在半行宽度里足够放下，四位数依然绰绰有余。
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // 走 SecondaryAction（液态玻璃胶囊），与全站次级操作同一观感。
-                    SecondaryAction(
-                        text = "错题本（${ov.wrongPending}）",
-                        enabled = true,
-                        onClick = onOpenWrongBook,
-                        modifier = Modifier.weight(1f)
-                    )
-                    SecondaryAction(
-                        text = "收藏（${ov.favorites}）",
-                        enabled = true,
-                        onClick = onOpenFavorites,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "错题本与收藏都能从各自页面开练；一轮练习结束后的总结页会给本次成绩。" +
-                        "两个入口都常显，数量为 0 时点进去是空列表，而不是入口消失。",
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Spacer(Modifier.height(4.dp))
+                EntryRow(
+                    label = "错题本",
+                    countLabel = "${ov.wrongPending} 题待复习",
+                    onClick = onOpenWrongBook
+                )
+                EntryRow(
+                    label = "收藏",
+                    countLabel = "${ov.favorites} 题",
+                    onClick = onOpenFavorites
                 )
             }
         }
@@ -409,6 +436,64 @@ fun BankDetailScreen(
                 },
                 onDismiss = { showModePicker = false }
             )
+        }
+
+        if (showLimitInput) {
+            // 直接填数字：想抽几题就填几题，留空（或 0）表示全部。
+            val typed = limitInput.toIntOrNull()
+            val limitError = when {
+                limitInput.isBlank() -> null
+                typed == null -> "只能填数字"
+                typed <= 0 -> "至少抽 1 题；留空表示全部"
+                typed > selectedCount -> "本题库只有 $selectedCount 题"
+                else -> null
+            }
+            SystemDialog(
+                onDismissRequest = { showLimitInput = false },
+                title = {
+                    Text(
+                        text = "抽题数量",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                confirmButton = {
+                    SystemPrimaryButton(
+                        text = "确定",
+                        onClick = {
+                            val n = limitInput.toIntOrNull() ?: 0
+                            // 与 resolvePracticeParams 的语义一致：0 或 ≥ 题数都按「全部」处理。
+                            questionLimit = if (n in 1 until selectedCount) n else 0
+                            showLimitInput = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = limitError == null
+                    )
+                },
+                dismissButton = {
+                    SystemSecondaryButton(text = "取消", onClick = { showLimitInput = false })
+                }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassTextField(
+                        value = limitInput,
+                        onValueChange = { raw -> limitInput = raw.filter { it.isDigit() }.take(4) },
+                        placeholder = "留空表示全部（$selectedCount 题）",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = limitError != null
+                    )
+                    Text(
+                        text = limitError ?: "本题库可选 1 ~ $selectedCount 题，留空即全部。",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = if (limitError != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
         }
 
         if (showDurationPicker) {
@@ -456,6 +541,10 @@ private const val DefaultExamMinutes = 30
 
 /** 时长滚轮里代表"我要自己填"的那一行。 */
 private const val CustomDurationEntry = "自定义…"
+
+/** 抽题数量在表单行里的说法：「全部（N 题）」或「N 题」。 */
+private fun questionLimitLabel(limit: Int, total: Int): String =
+    if (limit <= 0 || limit >= total) "全部（$total 题）" else "$limit 题"
 
 /**
  * 把已有分钟数映射到 [CustomDurationMinutes] 里最近的一格。
@@ -535,11 +624,20 @@ private fun ChapterRow(
     checked: Boolean,
     onClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // 选中行垫一层淡主色底：多选列表里"哪些勾上了"必须能一眼扫出来，
+            // 只靠右端那个 18dp 的小方块，快速滑动时几乎看不见。
+            .clip(shape)
+            .background(
+                if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                else Color.Transparent
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            // 行高比上一版紧 2dp：章节多的题库里，这 2dp 乘三十行就是一屏。
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CheckMark(checked = checked)
@@ -595,4 +693,129 @@ private fun SectionHeader(text: String) {
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurface
     )
+}
+/** 设置页式的入口行：左标题、右计数 + 箭头。 */
+@Composable
+private fun EntryRow(
+    label: String,
+    countLabel: String,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.Medium,
+            color = scheme.onSurface
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = countLabel,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = scheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            imageVector = Icons.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = scheme.onSurfaceVariant.copy(alpha = 0.8f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/**
+ * 底部固定操作栏：一行"我选了什么"的摘要 + 一颗全宽主按钮。
+ *
+ * 摘要里**不重复题数** —— 题数只出现在按钮上，同一个数字写两遍是这个模块反复
+ * 出现过的毛病。有未完成存档时，右侧补一个「继续第 N 题」的轻量入口，替代上一版
+ * 那一整张"继续上次练习"卡片：它本质上是同一个动作的另一个起点，不该占一张卡。
+ */
+@Composable
+private fun BankDetailBottomBar(
+    summary: String,
+    startText: String,
+    canStart: Boolean,
+    emptyHint: String?,
+    resumeText: String?,
+    onResume: () -> Unit,
+    onStart: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(scheme.surface.copy(alpha = 0.62f), RoundedCornerShape(24.dp))
+                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = summary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (resumeText != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onResume)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = resumeText,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.primary
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            ConfirmButton(
+                text = startText,
+                enabled = canStart,
+                onClick = onStart,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (emptyHint != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = emptyHint,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = scheme.error
+                )
+            }
+        }
+    }
 }

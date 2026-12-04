@@ -35,7 +35,20 @@ data class PracticeLaunch(
     /** 限时考试时长（秒）；<= 0 = 不限时（普通练习）。 */
     val durationSeconds: Int = 0,
     /** 背题模式：直接看答案，不计入统计。 */
-    val memorize: Boolean = false
+    val memorize: Boolean = false,
+    /**
+     * **考试模式**从题库里抽多少题；`0` = 全部（不截断）。
+     *
+     * 为什么放在 [PracticeLaunch] 而不是塞进 [PracticeLaunch.durationSeconds] 那一层：
+     * 抽题数量决定了这一轮"一共有几题"，而题数是 [PracticeSession] 建会话时就要定下来的
+     * —— 练习页的进度条、交卷判定、进程重建后的重抽全都依赖它。放进会话参数里、由
+     * [ReviewDatabase.pickQuestions] 的 `limit` 落地，就同时覆盖了"实时抽题"和
+     * "进程被杀后按同一组参数重抽"两条路径（后者见 [PracticeResume] 的说明）。
+     *
+     * 其余模式一律传 0：顺序/乱序/背题是"把题库刷一遍"，用户没要求限量，
+     * 悄悄截断反而会让"刷完这个库"变成不可能。
+     */
+    val questionLimit: Int = 0
 ) {
     /** 限时考试 = 有时长 且 不是背题（背题本身不计时）。 */
     val isTimedExam: Boolean get() = durationSeconds > 0 && !memorize
@@ -48,15 +61,25 @@ data class PracticeLaunch(
      */
     fun title(): String {
         if (memorize) return "背题"
-        if (onlyWrong) return "错题本"
-        if (onlyFavorite) return "收藏"
-        if (dueOnly) return "今日待复习"
-        val named = chapters.filter { it.isNotBlank() }
+        // 错题本/收藏也可以按章节缩小范围：只在真的选了章节时才带上章名，
+        // 否则标题会从「错题本」变成「错题本 · 全部章节」这种同义反复。
+        val scoped = chapters.filter { it.isNotBlank() }
+        val suffix = when {
+            scoped.isEmpty() -> ""
+            scoped.size == 1 -> " · " + scoped.first()
+            else -> " · 已选 " + scoped.size + " 章"
+        }
+        if (onlyWrong) return "错题本" + suffix
+        if (onlyFavorite) return "收藏" + suffix
+        if (dueOnly) return "今日待复习" + suffix
+        val named = scoped
         return when {
             // 单章时直接用章节名（与从前逐字一致）；多章点不出具体名字，报数量。
             named.size == 1 -> named.first()
             named.isNotEmpty() -> "已选 ${named.size} 章"
-            else -> mode.label
+            // 考试限题时把题数写进标题：练习页顶部只看得到这个标题，
+            // 不写的话用户中途会以为"题库就这么点题"。
+            else -> if (questionLimit > 0) "${mode.label} · ${questionLimit} 题" else mode.label
         }
     }
 
@@ -74,7 +97,8 @@ data class PracticeLaunch(
         onlyFavorite.toString(),
         dueOnly.toString(),
         durationSeconds.toString(),
-        memorize.toString()
+        memorize.toString(),
+        questionLimit.toString()
     ).joinToString(FIELD_SEP.toString())
 
     companion object {
@@ -87,10 +111,18 @@ data class PracticeLaunch(
          * 字段数必须**严格相等**：格式换代后（如还带着已删除的斩题字段的旧串）直接拒收，
          * 宁可让用户重新开练，也不能错位读出一个错误的练习模式。
          */
+        /**
+         * 字段数：当前 9 个（[PracticeLaunch.questionLimit] 是最后加的一位）。
+         *
+         * 同时**兼容 8 个字段的旧串**：那一版没有抽题数量，解出来按"全部题目"处理 ——
+         * 否则 App 升级一次，用户手上"继续上次练习"的存档和进程重建用的开练参数会一起失效
+         * （都靠这个串活着）。多于 9 个仍然拒收：那只能是被改过或被截断的脏数据，
+         * 错位读出一个错误的练习模式比让用户重开一轮更糟。
+         */
         fun decode(raw: String): PracticeLaunch? {
             if (raw.isBlank()) return null
             val f = raw.split(FIELD_SEP)
-            if (f.size != 8) return null
+            if (f.size != 9 && f.size != 8) return null
             return PracticeLaunch(
                 bankId = f[0].ifBlank { null },
                 chapters = if (f[1].isEmpty()) emptyList() else f[1].split(ITEM_SEP),
@@ -99,7 +131,9 @@ data class PracticeLaunch(
                 onlyFavorite = f[4].toBooleanStrictOrNull() ?: false,
                 dueOnly = f[5].toBooleanStrictOrNull() ?: false,
                 durationSeconds = f[6].toIntOrNull() ?: 0,
-                memorize = f[7].toBooleanStrictOrNull() ?: false
+                memorize = f[7].toBooleanStrictOrNull() ?: false,
+                // 8 字段的旧串没有这一位 —— 缺省 0（全部题目）。
+                questionLimit = (f.getOrNull(8)?.toIntOrNull() ?: 0).coerceAtLeast(0)
             )
         }
     }

@@ -1,7 +1,9 @@
 package com.hnnujw.course.review.ui
 
 import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,16 +21,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hnnujw.course.review.ALL_CHAPTERS_LABEL
 import com.hnnujw.course.review.PracticeLaunch
 import com.hnnujw.course.review.ReviewDatabase
 import com.hnnujw.course.review.ReviewQuestion
+import com.hnnujw.course.review.favoriteChapterCounts
+import com.hnnujw.course.review.filterFavoriteByChapter
+import com.hnnujw.course.review.toggleChapterSelection
+import com.hnnujw.course.ui.screen.GlassFilterChip
 import com.hnnujw.course.ui.system.GlassLoadingState
 import com.hnnujw.course.ui.system.GlassPageScaffold
 import com.hnnujw.course.ui.system.GlassStatChip
+import com.hnnujw.course.ui.system.GlassSubpage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -71,6 +80,19 @@ fun BankFavoriteScreen(
         loaded = true
     }
 
+    // 章节筛选：空集 = 全部章节（与错题本、题库详情页同一套语义）。
+    var chapterFilter by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 点开的收藏题（null = 没打开）。
+    var viewing by remember { mutableStateOf<ReviewQuestion?>(null) }
+
+    // 章节列表来自**收藏题本身**：没有收藏的章节摆在这里只是噪声。
+    val chapters = remember(questions) { favoriteChapterCounts(questions) }
+    val validChapters = remember(chapters, chapterFilter) {
+        chapterFilter.intersect(chapters.map { it.first }.toSet())
+    }
+    val visible = remember(questions, validChapters) {
+        filterFavoriteByChapter(questions, validChapters)
+    }
     // 章节数：让用户知道收藏是集中在某几章还是散在全库。
     val chapterCount = remember(questions) { questions.map { it.chapter }.toSet().size }
 
@@ -122,12 +144,15 @@ fun BankFavoriteScreen(
 
             item {
                 ConfirmButton(
-                    text = "练习收藏题（${questions.size}）",
-                    enabled = questions.isNotEmpty(),
+                    text = if (validChapters.isEmpty()) "练习收藏题（${visible.size}）"
+                    else "练习这部分收藏题（${visible.size}）",
+                    enabled = visible.isNotEmpty(),
                     onClick = {
                         onStartPractice(
                             PracticeLaunch(
                                 bankId = bankId,
+                                // 空集 = 不按章节过滤。
+                                chapters = validChapters.toList(),
                                 onlyFavorite = true
                             )
                         )
@@ -151,9 +176,43 @@ fun BankFavoriteScreen(
                 return@LazyColumn
             }
 
+            // 章节筛选：只在真的跨多个章节时才出现（单章题库摆一排芯片是噪声）。
+            if (chapters.size > 1) {
+                item {
+                    Text(
+                        text = "按章节查看",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GlassFilterChip(
+                            label = "${ALL_CHAPTERS_LABEL}（${questions.size}）",
+                            selected = validChapters.isEmpty(),
+                            onClick = { chapterFilter = emptySet() }
+                        )
+                        chapters.forEach { (name, count) ->
+                            GlassFilterChip(
+                                label = "$name（$count）",
+                                selected = name in validChapters,
+                                onClick = { chapterFilter = toggleChapterSelection(validChapters, name) }
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 Text(
-                    text = "共 ${questions.size} 题（最近收藏在前）",
+                    text = if (validChapters.isEmpty()) "共 ${visible.size} 题（最近收藏在前）"
+                    else "本章共 ${visible.size} 题（最近收藏在前）",
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -162,17 +221,172 @@ fun BankFavoriteScreen(
                 )
             }
 
-            items(questions, key = { "${it.bankId}::${it.id}" }) { question ->
-                FavoriteRow(question)
+            if (visible.isEmpty()) {
+                item {
+                    Card {
+                        Text(
+                            text = "当前章节下没有收藏题，换一个章节看看。",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            items(visible, key = { "${it.bankId}::${it.id}" }) { question ->
+                FavoriteRow(question, onClick = { viewing = question })
+            }
+        }
+
+        // 点开一道收藏题 = 看原题。与错题本同一形态；必须在 LazyColumn 之外，
+        // 因为 LazyListScope 的 lambda 不是 @Composable 上下文。
+        val open = viewing
+        if (open != null) {
+            GlassSubpage(onDismiss = { viewing = null }) { close ->
+                FavoriteQuestionViewer(
+                    question = open,
+                    onClose = close,
+                    onPracticeThis = {
+                        close()
+                        viewing = null
+                        onStartPractice(
+                            PracticeLaunch(
+                                bankId = bankId,
+                                chapters = listOfNotNull(open.chapter.takeIf { it.isNotBlank() }),
+                                onlyFavorite = true
+                            )
+                        )
+                    }
+                )
             }
         }
     }
 }
 
-/** 一条收藏题。只展示，不提供编辑/取消收藏入口。 */
+/**
+ * 单道收藏题的只读详情：题干、全部选项（标出正确答案）、解析。
+ *
+ * 与错题本的详情同一形态；不套练习页的 QuestionCard —— 那个要 PracticeSession
+ * 才能判分，而这里没有任何作答状态。
+ */
 @Composable
-private fun FavoriteRow(question: ReviewQuestion) {
-    Card {
+private fun FavoriteQuestionViewer(
+    question: ReviewQuestion,
+    onClose: () -> Unit,
+    onPracticeThis: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    GlassPageScaffold(title = "收藏详情", subtitle = question.chapter.ifBlank { null }, onBack = onClose) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Card {
+                    Text(
+                        text = question.stem,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = (if (question.isMulti) "多选" else "单选") + " · 正确答案 ${question.answer}",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = scheme.primary
+                    )
+                }
+            }
+
+            if (question.options.isNotEmpty()) {
+                item {
+                    Card {
+                        Text(
+                            text = "选项",
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        question.options.forEachIndexed { index, option ->
+                            val letter = ('A' + index).toString()
+                            val isAnswer = question.answer.contains(letter)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    text = letter,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isAnswer) scheme.primary else scheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 10.dp)
+                                )
+                                Text(
+                                    text = option,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                    color = if (isAnswer) scheme.onSurface else scheme.onSurfaceVariant,
+                                    fontWeight = if (isAnswer) FontWeight.Medium else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (question.explanation.isNotBlank()) {
+                item {
+                    Card {
+                        Text(
+                            text = "解析",
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = question.explanation,
+                            fontSize = 14.sp,
+                            lineHeight = 22.sp,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            item {
+                ConfirmButton(
+                    text = "练习这一章收藏题",
+                    enabled = true,
+                    onClick = onPracticeThis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 一条收藏题。点一下看原题 —— 列表只给题干和"正确答案 A"，选项内容与解析看不到。
+ * （取消收藏仍留在答题页的星星上，理由见文件头注释。）
+ */
+@Composable
+private fun FavoriteRow(question: ReviewQuestion, onClick: () -> Unit) {
+    Card(onClick = onClick) {
         Text(
             text = question.stem,
             fontSize = 15.sp,

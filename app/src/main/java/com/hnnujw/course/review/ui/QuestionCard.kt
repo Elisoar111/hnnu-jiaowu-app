@@ -1,6 +1,7 @@
 package com.hnnujw.course.review.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,6 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hnnujw.course.review.PracticeSession
@@ -31,6 +38,7 @@ import com.hnnujw.course.review.ReviewQuestion
 import com.hnnujw.course.review.displayOptions
 import com.hnnujw.course.review.toDisplayAnswer
 import com.hnnujw.course.ui.system.GlassCircleButton
+import com.hnnujw.course.ui.theme.SemanticSuccess
 
 /**
  * 单题卡片：题干 + 选项 + 判分后的解析。
@@ -73,6 +81,8 @@ fun QuestionCard(
      * 重新取值 —— 这是选项高亮与「确认答案」亮起的唯一驱动。
      */
     version: Int = 0,
+    /** 底部固定操作栏已提供「确认答案」时传 false，避免同一动作出现两次。 */
+    showConfirm: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val answer = remember(question, version) { session.answerOf(question) }
@@ -100,17 +110,20 @@ fun QuestionCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
     ) {
-        // 题干 + 收藏
-        Row(verticalAlignment = Alignment.Top) {
-            Text(
-                text = question.stem,
-                fontSize = 17.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
+        // 题型 / 章节 / 收藏收成一行：这两条元信息比题干次要得多，各占一行会把题干
+        // 顶下去两行 —— 长题干时第一屏连选项都看不到。
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            QuestionMetaChip(text = if (question.isMulti) "多选题" else "单选题", highlighted = true)
+            if (question.chapter.isNotBlank()) {
+                Spacer(Modifier.width(6.dp))
+                QuestionMetaChip(
+                    text = question.chapter,
+                    highlighted = false,
+                    // 章节名可能很长：让它在星标之前截断，而不是把星标挤出屏幕。
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
+            Spacer(Modifier.weight(1f))
             GlassCircleButton(
                 onClick = onToggleFavorite,
                 icon = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -120,16 +133,16 @@ fun QuestionCard(
             )
         }
 
-        if (question.chapter.isNotBlank()) {
-            Text(
-                text = question.chapter,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = question.stem,
+            fontSize = 17.sp,
+            lineHeight = 27.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
 
         // 选项。**显示序与数据序分离**（见 OptionShuffle.kt）：
         //  - 界面上的字母用 option.letter（按显示位置重新编号的 A/B/C…）；
@@ -154,20 +167,29 @@ fun QuestionCard(
                 multi = question.isMulti,
                 onClick = { onSelect(option.originalLetter) }
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
         }
 
         // 确认
         if (!revealed) {
-            Spacer(Modifier.height(4.dp))
-            ConfirmButton(
-                enabled = answer.isNotBlank(),
-                // 🔴 一律叫「确认答案」。2026-10 之前这里按题型分了两种字样 ——
-                // 单选「确认答案」、多选「提交答案」。同一个动作在一页里有两个名字，
-                // 用户会以为多选那颗是"交卷"（2026-10 用户要求统一）。
-                text = "确认答案",
-                onClick = onConfirm
-            )
+            if (showConfirm) {
+                Spacer(Modifier.height(4.dp))
+                ConfirmButton(
+                    enabled = answer.isNotBlank(),
+                    // 🔴 一律叫「确认答案」。2026-10 之前这里按题型分了两种字样 ——
+                    // 单选「确认答案」、多选「提交答案」。同一个动作在一页里有两个名字，
+                    // 用户会以为多选那颗是"交卷"（2026-10 用户要求统一）。
+                    text = "确认答案",
+                    onClick = onConfirm
+                )
+            } else if (question.isMulti) {
+                Text(
+                    text = "多选题：选完全部答案后点底部「确认答案」。",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         } else {
             Spacer(Modifier.height(8.dp))
             if (judged && hideVerdict) {
@@ -221,6 +243,32 @@ fun QuestionCard(
     }
 }
 
+/** 题干上方的小胶囊：题型（主色）与章节（中性）。 */
+@Composable
+private fun QuestionMetaChip(
+    text: String,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+        color = if (highlighted) scheme.primary else scheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .background(
+                if (highlighted) scheme.primary.copy(alpha = 0.12f)
+                else scheme.surface.copy(alpha = 0.55f),
+                RoundedCornerShape(50)
+            )
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    )
+}
+
 internal enum class OptionState { IDLE, PICKED, CORRECT, WRONG }
 
 @Composable
@@ -233,49 +281,96 @@ private fun OptionRow(
     onClick: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val (bg, border, markColor) = when (state) {
-        OptionState.PICKED -> Triple(scheme.primaryContainer.copy(alpha = 0.55f), scheme.primary, scheme.primary)
-        OptionState.CORRECT -> Triple(scheme.primaryContainer.copy(alpha = 0.7f), scheme.primary, scheme.primary)
-        OptionState.WRONG -> Triple(scheme.errorContainer.copy(alpha = 0.55f), scheme.error, scheme.error)
-        OptionState.IDLE -> Triple(scheme.surface.copy(alpha = 0.35f), scheme.outlineVariant, scheme.onSurfaceVariant)
+    // 状态色收敛到一处：字母徽标、描边、右侧标记都读同一组值，
+    // 免得出现「描边绿了、徽标还是灰的」这种半截状态。
+    //
+    // 🔴 PICKED 与 CORRECT 必须可区分：上一版两者都是 primaryContainer（只有
+    // alpha 0.55 / 0.7 的差别），判分后看不出「这是我选的」还是「这是正确答案」。
+    // 现在：选中 = 主色描边 + 半透明底，正确 = 成功绿，错误 = 错误红。
+    val accent = when (state) {
+        OptionState.IDLE -> scheme.outlineVariant
+        OptionState.PICKED -> scheme.primary
+        OptionState.CORRECT -> SemanticSuccess
+        OptionState.WRONG -> scheme.error
     }
+    val fill = when (state) {
+        // 未选中也必须有看得见的卡片面：只给 35% 的 surface，在玻璃底上几乎等于透明，
+        // 选项看起来像几行漂浮文字，不像能点的东西（2026-12 真机复查）。
+        // 70% 白：真机在浅色壁纸上，55% 的卡面仍会化进背景，选项还是像「一行行字」。
+        OptionState.IDLE -> scheme.surface.copy(alpha = 0.70f)
+        OptionState.PICKED -> scheme.primary.copy(alpha = 0.12f)
+        OptionState.CORRECT -> SemanticSuccess.copy(alpha = 0.14f)
+        OptionState.WRONG -> scheme.error.copy(alpha = 0.14f)
+    }
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(bg)
+            // 56dp 下限：iPhone 上单行选项的可点高度约 44pt，这里留够拇指的余量。
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .background(fill)
+            .border(
+                // 0.75dp + 90% 描边：0.5dp / 60% 在真机上几乎看不见，卡片边界全靠底层阴影。
+                width = if (state == OptionState.IDLE) 0.75.dp else 1.2.dp,
+                color = if (state == OptionState.IDLE) accent.copy(alpha = 0.9f) else accent,
+                shape = shape
+            )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp)
-                .clip(if (multi) RoundedCornerShape(7.dp) else CircleShape)
-                .background(if (state == OptionState.IDLE) scheme.surface.copy(alpha = 0.6f) else markColor),
+                .size(30.dp)
+                .clip(if (multi) RoundedCornerShape(9.dp) else CircleShape)
+                .background(
+                    when (state) {
+                        OptionState.IDLE -> scheme.onSurfaceVariant.copy(alpha = 0.14f)
+                        else -> accent
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = letter,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (state == OptionState.IDLE) scheme.onSurfaceVariant else scheme.onPrimary
+                color = when (state) {
+                    OptionState.IDLE -> scheme.onSurfaceVariant
+                    OptionState.PICKED -> scheme.onPrimary
+                    else -> Color.White
+                }
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             text = text,
             fontSize = 15.sp,
-            lineHeight = 21.sp,
-            color = scheme.onSurface
+            lineHeight = 22.sp,
+            color = scheme.onSurface,
+            modifier = Modifier.weight(1f)
         )
+        // 右侧对错标记：判分后不用再回头找「哪一条变红了」。
+        if (state == OptionState.CORRECT || state == OptionState.WRONG) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = if (state == OptionState.CORRECT) Icons.Rounded.Check
+                else Icons.Rounded.Close,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
 @Composable
 private fun VerdictBanner(correct: Boolean, answer: String, userAnswer: String) {
     val scheme = MaterialTheme.colorScheme
-    val color = if (correct) scheme.primary else scheme.error
+    // 答对用成功绿（主色是蓝的，蓝色说「对」这件事本身就不直观）。
+    val color = if (correct) SemanticSuccess else scheme.error
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -297,7 +392,8 @@ private fun VerdictBanner(correct: Boolean, answer: String, userAnswer: String) 
                 text = "正确答案 $answer · 你选 $userAnswer",
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
-                color = scheme.onSurfaceVariant
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
             )
         }
     }
