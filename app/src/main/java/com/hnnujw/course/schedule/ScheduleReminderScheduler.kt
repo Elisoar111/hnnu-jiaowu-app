@@ -44,10 +44,29 @@ class ScheduleReminderScheduler private constructor(private val context: Context
 
     companion object {
         const val ACTION = "com.hnnujw.course.action.COURSE_REMINDER"
-        const val CHANNEL = "course_reminders"
+        /**
+         * 提醒频道 id。
+         *
+         * **v2**（2026-11）：旧频道当年是按 IMPORTANCE_DEFAULT 建的，通知只进通知栏、
+         * 不弹横幅也不亮屏，用户以为"提醒没来"。Android 的频道重要性**建好就改不了**，
+         * 所以只能换一个 id 重建（旧频道留在系统里，用户下次清数据时自然消失）。
+         * 新频道用 IMPORTANCE_HIGH：上课提醒本来就该像闹钟一样把人叫住。
+         */
+        const val CHANNEL = "course_reminders_v2"
         const val EXTRA_REMINDER_ID = "course_reminder_id"
         const val EXTRA_REVISION = "course_reminder_revision"
         const val EXTRA_TRIGGER = "course_reminder_trigger"
+
+        /**
+         * 每日自愈闹钟的 action。
+         *
+         * 国产 ROM 会在熄屏/清理后台时把「不是当务之急」的闹钟连同 PendingIntent 一起丢掉，
+         * 而 PendingIntent 被丢掉之后，[ReminderAlarmPort.exists] 仍然会返回 true（系统还记着
+         * 这个 Intent 的身份），reconcile 于是认为"闹钟还在"而不重排 —— 链条就此断掉，
+         * 用户看到的就是"只有早上第一节响过，后面全没了"。
+         * 这条每天 04:10 的自愈闹钟只做一件事：把整套闹钟推倒重排一次。
+         */
+        const val ACTION_SELF_HEAL = "com.hnnujw.course.action.COURSE_REMINDER_SELF_HEAL"
 
         /** 上课自动模式闹钟的 action。与课前提醒分开，两者的失败互不影响。 */
         const val ACTION_AUTO_MODE = "com.hnnujw.course.action.COURSE_AUTO_MODE"
@@ -299,6 +318,32 @@ class ScheduleReminderScheduler private constructor(private val context: Context
         if (calendars.migrateLegacy(account, currentTerm, value)) { revision++; reconcile() }
     }
 
+    /**
+     * 建立（或校正）提醒频道。
+     *
+     * 必须**在任何通知发出之前**就建好：频道要在 receive() 里才第一次创建的话，
+     * Android 13+ 上第一次提醒可能落在"频道刚建、重要性还没生效"的窗口里，
+     * 表现为第一条提醒不弹横幅。impedance 只在 reconcile 时校正一次，之后用户手动
+     * 改过的设置不会被覆盖（系统的 createNotificationChannel 对已存在频道只更新
+     * 名称/描述，不影响用户选择的重要性）。
+     */
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        runCatching {
+            val channel = NotificationChannel(
+                CHANNEL, "课程提醒", NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "上课前的课程提醒"
+                enableVibration(true)
+                enableLights(true)
+                setShowBadge(true)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
     fun permissions(): ReminderPermissions {
         val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
@@ -368,37 +413,93 @@ class ScheduleReminderScheduler private constructor(private val context: Context
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /**
-     * 排一个上课提醒闹钟。**优先 `setAlarmClock`**，逐级降级，但绝不静默不排。
+     * 排一个上课提醒闹钟：**精确 → 允许空闲时精确 → 允许空闲时近似**，绝不静默不排。
      *
-     * 现场：设置的是「提前 45 分钟」，详情页写的 07:15 也没错，闹钟也确实排进去了，
-     * 但通知到 07:45 才弹 —— 离上课只剩 15 分钟，看上去就像提前量没生效。
+     * ⚠️ 这里**不再**用 `setAlarmClock`（2026-12 修复）。
      *
-     * 根因是 `setExactAndAllowWhileIdle` 只保证「不早于」，不保证「就是」。Doze、
-     * 应用待机分组，以及国产 ROM（ColorOS 等）对后台应用的冻结，都会把已经到点的
-     * 闹钟压到下一次唤醒时才派发。`setAlarmClock` 是唯一被系统当成「用户级闹钟」
-     * 对待的 API：会显示在状态栏/锁屏的「下一个闹钟」里，也不受上述延迟影响，
-     * 代价就是那个闹钟图标 —— 上课提醒本来就该像闹钟一样准，这个代价值得。
+     * 历史上的两段弯路：
+     * 1. 只用 `setExactAndAllowWhileIdle`：它只保证「不早于」，不保证「就是」。Doze、
+     *    应用待机分组，以及国产 ROM（ColorOS 等）对后台应用的冻结，会把已经到点的闹钟
+     *    压到下一次唤醒才派发 —— 设置 45 分钟提前量，通知却在上课前 15 分钟才弹。
+     * 2. 于是每条提醒都改成 `setAlarmClock`：它确实是唯一被系统当「用户级闹钟」对待的
+     *    API，不进 Doze 延迟队列。但 MIUI / ColorOS 这类 ROM **只有一个
+     *    「下一个闹钟」槽位**（状态栏只显示一个闹钟图标），后设的会把前一条挤掉，
+     *    表现为「只有上午第一节课前响一次，后面全没了」。
      *
-     * 降级顺序（`SCHEDULE_EXACT_ALARM` 在 Android 14+ 会被系统**回收**，
-     * 回收后 `setExactAndAllowWhileIdle` / `setAlarmClock` 都会抛 SecurityException）：
-     *   1. `setAlarmClock` —— 有精确闹钟权限时；
-     *   2. `setExactAndAllowWhileIdle` —— 精确闹钟调用被拒但权限判定仍为真（竞态）；
-     *   3. `setAndAllowWhileIdle` —— 没有精确权限，宁可晚几分钟也要响。
+     * 现在的分工：
+     * - 所有提醒都走本函数（精确闹钟级，逐级降级），保证一条都不会被挤掉；
+     * - 一轮 reconcile 结束后由 [promoteNearestAlarm] 把**最近的那一条**提升成
+     *   `setAlarmClock`，只占用 ROM 唯一那个槽位 —— 用户最在意的那一节课因此不受
+     *   Doze/ROM 压制，其余提醒靠精确闹钟按时到点。
+     *
+     * `SCHEDULE_EXACT_ALARM` 在 Android 14+ 会被系统**回收**，回收后精确 API 会抛
+     * SecurityException，所以每一级都要 runCatching 兜住。
      */
     private fun setAlarm(pending: PendingIntent, at: Long) {
         val canExact = Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()
         if (canExact) {
             val exact = runCatching {
-                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(at, alarmShowIntent()), pending)
-            }.isSuccess
-            if (exact) return
-            val fallback = runCatching {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
             }.isSuccess
-            // 精确闹钟调用被拒但权限判定仍为真：已经排上了就别再往下重排。
-            if (fallback) return
+            if (exact) return
         }
         runCatching { alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending) }
+    }
+
+    /**
+     * 把「最近一条还要响的提醒」提升成闹钟级（`setAlarmClock`）。
+     *
+     * 必须在一轮 reconcile **排完之后**调用：只有那时计划表里才有全部待响时刻，
+     * 才挑得出真正最近的那条。同一个 PendingIntent 再设一次会原地替换，
+     * 所以这条提醒从「精确闹钟」升到「闹钟级」不会重复排两个。
+     *
+     * 全场只此一条，ROM 那个唯一的闹钟槽位就不会互相挤掉 —— 这是"只有第一节课
+     * 响"的根因修复。
+     */
+    private fun promoteNearestAlarm(now: Long = System.currentTimeMillis()) {
+        if (Build.VERSION.SDK_INT >= 31 && !alarmManager.canScheduleExactAlarms()) return
+        val plan = scheduledPlans().values
+            .filter { it.triggerAt > now }
+            .minByOrNull { it.triggerAt } ?: return
+        val key = plan.reminder.key
+        val intent = alarmIntent(key).putExtra(EXTRA_REMINDER_ID, key.storageId)
+            .putExtra(EXTRA_REVISION, plan.reminder.revision)
+            .putExtra(EXTRA_TRIGGER, plan.triggerAt)
+        val pending = PendingIntent.getBroadcast(context, 0, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        runCatching { alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(plan.triggerAt, alarmShowIntent()), pending) }
+    }
+
+    /** 每日自愈闹钟的 Intent（见 [ACTION_SELF_HEAL]）。 */
+    private fun selfHealIntent(): Intent = Intent(context, CourseReminderReceiver::class.java).apply {
+        action = ACTION_SELF_HEAL
+        data = Uri.Builder().scheme("course-reminder").authority("self-heal").build()
+    }
+
+    /**
+     * 挂一条「明天凌晨 04:10 把整套闹钟重排一遍」的自愈闹钟。
+     *
+     * 它不弹任何通知，只用来兜住「PendingIntent 被 ROM 悄悄丢掉、exists() 却仍为真」
+     * 这种情况 —— 没有它，一次系统清理之后提醒链条就永久断了，用户得自己打开 App 才恢复。
+     * 刻意不用 setAlarmClock：那个唯一的槽位要留给 [promoteNearestAlarm]。
+     */
+    private fun scheduleSelfHeal(now: Long = System.currentTimeMillis()) {
+        val pending = PendingIntent.getBroadcast(context, 0, selfHealIntent(),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val at = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 4)
+            set(Calendar.MINUTE, 10)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= now) add(Calendar.DAY_OF_YEAR, 1)
+        }.timeInMillis
+        val canExact = Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()
+        val ok = runCatching {
+            if (canExact) alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            else alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        }.isSuccess
+        if (!ok) runCatching { alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending) }
     }
 
     // ---- 上课自动模式（勿扰 / 静音） ----
@@ -539,7 +640,15 @@ class ScheduleReminderScheduler private constructor(private val context: Context
 
     @Synchronized
     fun reconcile(resetAlarms: Boolean = false) {
-        if (resetAlarms) scheduledPlans().values.forEach { alarms.cancel(it.reminder.key) }
+        if (resetAlarms) {
+            // 开机 / 改时间 / 升级后只重建闹钟本身。不要走 alarms.cancel：它会顺手把
+            // 通知栏里刚弹出的提醒一起撤掉，用户就会觉得「提醒没来」。
+            scheduledPlans().values.forEach { plan ->
+                PendingIntent.getBroadcast(context, 0, alarmIntent(plan.reminder.key),
+                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let { alarmManager.cancel(it); it.cancel() }
+            }
+            savePlans(emptyMap())
+        }
         val settings = settings()
         val stored = records()
         // 提前量是全局设置、却逐条存在课程记录里。历史记录可能还是旧值，这里拉齐，
@@ -547,19 +656,37 @@ class ScheduleReminderScheduler private constructor(private val context: Context
         val aligned = alignLeadMinutes(stored, settings.leadMinutes)
         if (aligned != stored) save(aligned)
         val permission = permissions()
+        // 先确保频道存在：通知权限判定里会读这个频道的 importance（见 permissions()），
+        // 频道不存在时那一项判定等于"没被关掉"，但真正发通知时又依赖它存在。
+        ensureChannel()
         try {
             // 总开关关掉 = 一条提醒都不该排。传空列表让 reconcileCourseReminders 把已排的
             // 全撤掉，比在 plan 里再加一个分支更不容易漏。
+            val account = activeAccount()
+            // 🔴 登录态为空（会话过期、或进程刚起还没恢复登录）时**不能**按"无账号"重排：
+            // 规划器会把每条记录都判成 InactiveAccount，reconcileCourseReminders 随之把
+            // 已经排好、还没响的闹钟全部撤掉 —— 用户看到的就是"提醒开着却再也不响"，
+            // 而且他自己不做任何操作也可能触发（会话过期是后台发生的）。
+            // 总开关关掉时仍然要清空，那是用户的明确意图。
+            if (settings.masterEnabled && account.isBlank()) {
+                reconcileAutoMode(settings)
+                revision++
+                return
+            }
             val active = if (settings.masterEnabled) aligned else emptyList()
             // timeBase() 会去读「课表设置」里的节次表并合并，每次调用都要解析一次 JSON。
             // reconcile 对每条提醒都会问一次，这里按 (account, term) 记忆，一轮只算一遍。
             val bases = HashMap<String, ScheduleTimeBase?>()
-            reconcileCourseReminders(active, activeAccount(), { key ->
+            reconcileCourseReminders(active, account, { key ->
                 bases.getOrPut(key.account + '\u001f' + key.term) { timeBase(key.account, key.term) }
             }, permission, System.currentTimeMillis(), alarms)
         } catch (_: SecurityException) {
             scheduledPlans().values.forEach { alarms.cancel(it.reminder.key) }
         }
+        // 顺序不能反：先把计划表排完写盘，才挑得出"最近的那一条"来占用闹钟槽位；
+        // 自愈闹钟放在最后，保证它每次重排都会重新挂上（挂不上就每天丢一次）。
+        promoteNearestAlarm()
+        scheduleSelfHeal()
         reconcileAutoMode(settings)
         revision++
     }
@@ -578,7 +705,10 @@ class ScheduleReminderScheduler private constructor(private val context: Context
             // 排闹钟之后记录或计划被改过：这条广播对应的是旧计划，作废并重排。
             reconcile(); return
         }
-        if (!isCurrentReminderOccurrence(plan, record, timeBase(record.key.account, record.key.term), permissions(), activeAccount())) {
+        // 用**计划自己的账号**校验，而不是当前登录账号：闹钟可能是开机后进程刚启动时
+        // 送达的，那时登录态还没恢复；也可能用户是 demo 模式。用 live 账号校验会把这条
+        // 已经到点的提醒判成"不是当前账号的"，于是静默丢弃 —— 正是"有时响有时不响"。
+        if (!isCurrentReminderOccurrence(plan, record, timeBase(record.key.account, record.key.term), permissions(), record.key.account)) {
             reconcile(); return
         }
         val now = System.currentTimeMillis()
@@ -595,7 +725,8 @@ class ScheduleReminderScheduler private constructor(private val context: Context
         }
         run {
             val manager = context.getSystemService(NotificationManager::class.java)
-            if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL, "课程提醒", NotificationManager.IMPORTANCE_DEFAULT))
+            // 频道在 reconcile 里已经建好（见 ensureChannel），这里只兜底。
+            if (Build.VERSION.SDK_INT >= 26) ensureChannel()
             val open = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 data = Uri.Builder().scheme("course-reminder").authority("open").appendPath(id).build()

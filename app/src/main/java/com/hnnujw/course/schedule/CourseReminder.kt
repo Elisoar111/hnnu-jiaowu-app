@@ -109,7 +109,9 @@ fun reconcileCourseReminders(reminders: List<CourseReminder>, activeAccount: Str
     val status = reminders.associate { reminder ->
         val base = timeBase(reminder.key)
         val pending = existing[reminder.key.storageId]
-        val due = pending?.takeIf { now >= it.triggerAt && now < it.startsAt &&
+        // 宽限窗口与 receive() 的 reminderDelivery 一致：Doze 把广播压到上课之后时，
+        // 中途一次 resume 不能把这条迟到但仍该补发的提醒换成下周的。
+        val due = pending?.takeIf { now >= it.triggerAt && now <= it.startsAt + LATE_GRACE_MS &&
             isCurrentReminderOccurrence(it, reminder, base, permissions, activeAccount, zone) && alarms.exists(reminder.key) }
         // A resume/cold-start can run before Android delivers an already due alarm. Do not
         // replace its PendingIntent extras with the next week's occurrence in that window.
