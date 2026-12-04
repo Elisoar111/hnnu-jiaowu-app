@@ -1,5 +1,7 @@
 package com.hnnujw.course.ui.screen
 
+import com.hnnujw.course.manager.ExamEntry
+import com.hnnujw.course.manager.ManualExamStore
 import com.hnnujw.course.ui.theme.moduleEntrance
 import com.hnnujw.course.ui.theme.ModuleMotion
 
@@ -29,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,12 +38,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,9 +54,11 @@ import androidx.compose.ui.unit.dp
 import com.hnnujw.course.ui.system.GlassSegmentedBar
 import com.hnnujw.course.ui.system.PagePadding
 import com.hnnujw.course.ui.system.SystemCard
+import com.hnnujw.course.ui.system.SystemCompactSegmentedControl
 import com.hnnujw.course.ui.system.SystemEmptyState
 import com.hnnujw.course.ui.system.SystemLoadingState
 import com.hnnujw.course.ui.system.SystemPrimaryButton
+import com.hnnujw.course.ui.system.SystemSecondaryButton
 import com.hnnujw.course.ui.system.SystemSectionHeader
 import com.hnnujw.course.ui.system.SystemStatStrip
 import com.hnnujw.course.ui.system.SystemStatusBadge
@@ -801,8 +806,37 @@ private fun ExamScheduleContent(
     bottomInset: Dp,
     onRefresh: () -> Unit
 ) {
+    val context = LocalContext.current
+    val accountKey = remember { ManualExamStore.currentAccountKey() }
+    // 用户手动添加 / 修改的考试单独存一份「覆盖表」：教务每次同步都是整表替换，
+    // 混进缓存的改动下一次刷新就会被冲掉，所以这里记住的是(账号 + 字段指纹)到新值的映射。
+    var manualExams by remember(accountKey) {
+        mutableStateOf(ManualExamStore.load(context, accountKey))
+    }
+    // 非 null 时弹出添加/修改考试弹窗；newEntry() 就是「添加」。
+    var editing by remember { mutableStateOf<ExamEntry?>(null) }
+
+    val entries = remember(exams, manualExams) { ManualExamStore.merge(exams, manualExams) }
+
+    // 排序方式：0 = 默认（教务同步下来的原始顺序），1 = 按考试时间升序。
+    var sortIndex by rememberSaveable { mutableIntStateOf(0) }
+    val ordered = remember(entries, sortIndex) {
+        val withMeta = entries.map { entry ->
+            val start = com.hnnujw.course.schedule.ExamCountdown.parseStart(entry.exam.examTime)
+            Triple(entry, start, start?.let { com.hnnujw.course.schedule.ExamCountdown.countdownLabel(it) })
+        }
+        if (sortIndex == 1) {
+            // 解析不出时间的沉底，避免它们被误认为"最近的一场"。
+            withMeta.sortedWith(compareBy { it.second ?: Long.MAX_VALUE })
+        } else {
+            withMeta
+        }
+    }
+
+    val addExam = { editing = ManualExamStore.newEntry() }
+
     when {
-        isLoading && exams.isEmpty() -> {
+        isLoading && entries.isEmpty() -> {
             Box(
                 modifier = Modifier.fillMaxSize().padding(top = topInset),
                 contentAlignment = Alignment.Center
@@ -811,32 +845,27 @@ private fun ExamScheduleContent(
             }
         }
 
-        exams.isEmpty() -> {
+        entries.isEmpty() -> {
             Box(
                 modifier = Modifier.fillMaxSize().padding(top = topInset),
                 contentAlignment = Alignment.Center
             ) {
                 SystemEmptyState(
                     title = if (error.isNotBlank()) "考试安排加载失败" else "暂无考试安排",
-                    message = error.ifBlank { "点击刷新获取最新考试信息" },
-                    action = if (error.isNotBlank()) {
-                        { SystemPrimaryButton(text = "重试", onClick = onRefresh) }
-                    } else {
-                        null
+                    message = error.ifBlank { "可以手动添加考试，也可以刷新获取教务的考试信息" },
+                    action = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SystemPrimaryButton(text = "添加考试", onClick = addExam)
+                            if (error.isNotBlank()) {
+                                SystemSecondaryButton(text = "重试", onClick = onRefresh)
+                            }
+                        }
                     }
                 )
             }
         }
 
         else -> {
-            // 考试倒计时：解析考试开始时刻，按时间升序（解析失败的沉底），
-            // 并给每场考试算"还有 N 天"徽标——期末季一眼看到最近的一场。
-            val ordered = remember(exams) {
-                exams.map { exam ->
-                    val start = com.hnnujw.course.schedule.ExamCountdown.parseStart(exam.examTime)
-                    Triple(exam, start, start?.let { com.hnnujw.course.schedule.ExamCountdown.countdownLabel(it) })
-                }.sortedWith(compareBy { it.second ?: Long.MAX_VALUE })
-            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
@@ -852,30 +881,74 @@ private fun ExamScheduleContent(
                     Column(Modifier.moduleEntrance(1), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         SystemStatStrip(
                             items = listOf(
-                                "考试数" to exams.size.toString(),
-                                "最近状态" to "已同步",
-                                "查看方式" to "倒计时"
+                                "考试数" to entries.size.toString(),
+                                "最近状态" to if (error.isNotBlank()) "同步失败" else "已同步",
+                                "查看方式" to if (sortIndex == 1) "按时间" else "默认"
                             )
                         )
                         SystemSectionHeader(
                             title = "考试列表",
-                            subtitle = "按考试时间排序，临近的排最前"
+                            subtitle = if (sortIndex == 1) {
+                                "按考试时间排序，临近的排最前；点卡片可以修改"
+                            } else {
+                                "默认顺序（教务同步顺序）；点卡片可以修改"
+                            },
+                            actionLabel = "添加考试",
+                            onActionClick = addExam
+                        )
+                        SystemCompactSegmentedControl(
+                            options = listOf("默认排序", "按时间排序"),
+                            selectedIndex = sortIndex,
+                            onSelect = { sortIndex = it },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
 
-                items(ordered) { (exam, _, countdown) ->
-                    Box(Modifier.moduleEntrance(2)) { ExamItemRow(exam = exam, countdown = countdown) }
+                items(ordered) { (entry, _, countdown) ->
+                    Box(Modifier.moduleEntrance(2)) {
+                        ExamItemRow(
+                            exam = entry.exam,
+                            countdown = countdown,
+                            local = entry.manual,
+                            onClick = { editing = entry }
+                        )
+                    }
                 }
             }
         }
+    }
+
+    val editingEntry = editing
+    if (editingEntry != null) {
+        // 只有本地存在记录的（自己新增的，或改过某条教务考试的）才提供删除：
+        // 删除新增的 = 移除这场考试；删除改过的 = 撤销修改，恢复教务原样。
+        val persisted = editingEntry.manual || manualExams.any { it.id == editingEntry.id }
+        ExamEditorDialog(
+            initial = editingEntry,
+            onDismiss = { editing = null },
+            onSave = { updated ->
+                manualExams = ManualExamStore.upsert(context, accountKey, updated)
+                editing = null
+            },
+            onDelete = if (persisted) {
+                {
+                    manualExams = ManualExamStore.remove(context, accountKey, editingEntry.id)
+                    editing = null
+                }
+            } else {
+                null
+            }
+        )
     }
 }
 
 @Composable
 private fun ExamItemRow(
     exam: ExamItemUi,
-    countdown: String? = null
+    countdown: String? = null,
+    local: Boolean = false,
+    onClick: (() -> Unit)? = null
 ) {
     val examTone = if (exam.examName.contains("期中")) SystemTone.Warning else SystemTone.Info
     // 48 小时内的考试用警示色：今天/明天开考的场次要更醒目
@@ -883,8 +956,11 @@ private fun ExamItemRow(
     val badgeText = countdown ?: if (exam.examName.isBlank()) "考试" else exam.examName
     val badgeTone = if (urgent) SystemTone.Warning else examTone
 
+    // 点卡片就是「修改这场考试」：考试信息是用户可以纠正的本地数据（时间/地点/座位
+    // 常常变），不必绕进设置页。
     SystemCard(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -901,10 +977,19 @@ private fun ExamItemRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.width(12.dp))
-            SystemStatusBadge(
-                text = badgeText,
-                tone = badgeTone
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 本地添加的考试和教务同步来的长得很像，标一下才知道哪条是自己加的。
+                if (local) {
+                    SystemStatusBadge(text = "本地", tone = SystemTone.Neutral)
+                }
+                SystemStatusBadge(
+                    text = badgeText,
+                    tone = badgeTone
+                )
+            }
         }
 
         ExamDetailRow(
@@ -919,10 +1004,6 @@ private fun ExamItemRow(
                     append(" · 座位 ${exam.seatNumber}")
                 }
             }
-        )
-        ExamDetailRow(
-            icon = Icons.Default.Person,
-            text = exam.teacher.ifBlank { "未提供教师信息" }
         )
     }
 }
