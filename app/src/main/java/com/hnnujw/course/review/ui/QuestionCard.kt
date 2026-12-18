@@ -37,7 +37,9 @@ import com.hnnujw.course.review.PracticeSession
 import com.hnnujw.course.review.ReviewQuestion
 import com.hnnujw.course.review.displayOptions
 import com.hnnujw.course.review.toDisplayAnswer
+import com.hnnujw.course.review.typeLabel
 import com.hnnujw.course.ui.system.GlassCircleButton
+import com.hnnujw.course.ui.system.GlassTextField
 import com.hnnujw.course.ui.theme.SemanticSuccess
 
 /**
@@ -51,6 +53,8 @@ fun QuestionCard(
     question: ReviewQuestion,
     session: PracticeSession,
     onSelect: (String) -> Unit,
+    /** 填空题输入框的文字变化回调；选择题没有输入框，不会被调用。 */
+    onFillChange: (String) -> Unit = {},
     onConfirm: () -> Unit,
     onUnjudge: () -> Unit,
     isFavorite: Boolean,
@@ -113,7 +117,7 @@ fun QuestionCard(
         // 题型 / 章节 / 收藏收成一行：这两条元信息比题干次要得多，各占一行会把题干
         // 顶下去两行 —— 长题干时第一屏连选项都看不到。
         Row(verticalAlignment = Alignment.CenterVertically) {
-            QuestionMetaChip(text = if (question.isMulti) "多选题" else "单选题", highlighted = true)
+            QuestionMetaChip(text = question.typeLabel(), highlighted = true)
             if (question.chapter.isNotBlank()) {
                 Spacer(Modifier.width(6.dp))
                 QuestionMetaChip(
@@ -151,51 +155,75 @@ fun QuestionCard(
         val display = remember(question, session.shuffleOptions, session.shuffleSeed) {
             displayOptions(question, session.shuffleOptions, session.shuffleSeed)
         }
-        display.forEach { option ->
-            val picked = answer.contains(option.originalLetter)
-            val isCorrectOption = question.answer.contains(option.originalLetter)
-            OptionRow(
-                letter = option.letter,
-                text = option.text,
-                state = when {
-                    !revealTruth && picked -> OptionState.PICKED
-                    revealTruth && isCorrectOption -> OptionState.CORRECT
-                    revealTruth && picked -> OptionState.WRONG
-                    else -> OptionState.IDLE
-                },
-                enabled = !revealed,
-                multi = question.isMulti,
-                onClick = { onSelect(option.originalLetter) }
-            )
+        if (question.isFill) {
+            // 填空题没有选项：作答是一个文本输入框。判定后收起输入框，看答案条。
+            if (!revealed) {
+                GlassTextField(
+                    value = answer,
+                    onValueChange = onFillChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "请输入答案",
+                    singleLine = true,
+                    enabled = true
+                )
+            }
             Spacer(Modifier.height(10.dp))
+        } else {
+            display.forEach { option ->
+                val picked = answer.contains(option.originalLetter)
+                val isCorrectOption = question.answer.contains(option.originalLetter)
+                OptionRow(
+                    letter = option.letter,
+                    text = option.text,
+                    state = when {
+                        !revealTruth && picked -> OptionState.PICKED
+                        revealTruth && isCorrectOption -> OptionState.CORRECT
+                        revealTruth && picked -> OptionState.WRONG
+                        else -> OptionState.IDLE
+                    },
+                    enabled = !revealed,
+                    multi = question.isMulti,
+                    onClick = { onSelect(option.originalLetter) }
+                )
+                Spacer(Modifier.height(10.dp))
+            }
         }
 
         // 确认
         if (!revealed) {
-            if (showConfirm) {
-                Spacer(Modifier.height(4.dp))
-                ConfirmButton(
-                    enabled = answer.isNotBlank(),
-                    // 🔴 一律叫「确认答案」。2026-10 之前这里按题型分了两种字样 ——
-                    // 单选「确认答案」、多选「提交答案」。同一个动作在一页里有两个名字，
-                    // 用户会以为多选那颗是"交卷"（2026-10 用户要求统一）。
-                    text = "确认答案",
-                    onClick = onConfirm
-                )
-            } else if (question.isMulti) {
-                Text(
-                    text = "多选题：选完全部答案后点底部「确认答案」。",
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (!hideVerdict) {
+                if (showConfirm) {
+                    Spacer(Modifier.height(4.dp))
+                    ConfirmButton(
+                        enabled = answer.isNotBlank(),
+                        // 🔴 一律叫「确认答案」。2026-10 之前这里按题型分了两种字样 ——
+                        // 单选「确认答案」、多选「提交答案」。同一个动作在一页里有两个名字，
+                        // 用户会以为多选那颗是"交卷"（2026-10 用户要求统一）。
+                        text = "确认答案",
+                        onClick = onConfirm
+                    )
+                } else if (question.isMulti) {
+                    Text(
+                        text = "多选题：选完全部答案后点底部「确认答案」。",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (question.isFill) {
+                    Text(
+                        text = "填空题：在输入框里写出答案后点底部「确认答案」。",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         } else {
             Spacer(Modifier.height(8.dp))
             if (judged && hideVerdict) {
                 // 限时考试中途：只确认"这题已作答"，不给对错、不给解析。
                 Text(
-                    text = "已记录作答，交卷后可查看对错与解析。",
+                    text = "已作答，交卷后查看结果。",
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -206,12 +234,12 @@ fun QuestionCard(
                 // 判分本身走的是原始字母（PracticeSession 里），这里只是翻译给眼睛看。
                 VerdictBanner(
                     correct = correct,
-                    answer = toDisplayAnswer(question.answer, display),
-                    userAnswer = toDisplayAnswer(answer, display)
+                    answer = if (question.isFill) question.answer else toDisplayAnswer(question.answer, display),
+                    userAnswer = if (question.isFill) answer else toDisplayAnswer(answer, display)
                 )
             } else {
                 // 背题模式：用户没作答，所以不判对错，直接摊开正确答案。
-                AnswerBanner(answer = toDisplayAnswer(question.answer, display))
+                AnswerBanner(answer = if (question.isFill) question.answer else toDisplayAnswer(question.answer, display))
             }
             if (question.explanation.isNotBlank() && !(judged && hideVerdict)) {
                 Spacer(Modifier.height(10.dp))
@@ -389,7 +417,7 @@ private fun VerdictBanner(correct: Boolean, answer: String, userAnswer: String) 
         if (!correct) {
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "正确答案 $answer · 你选 $userAnswer",
+                text = "正确答案 $answer · 你的答案 $userAnswer",
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 color = scheme.onSurfaceVariant,

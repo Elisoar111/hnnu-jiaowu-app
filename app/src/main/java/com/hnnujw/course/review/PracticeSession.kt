@@ -152,6 +152,18 @@ class PracticeSession(
         return true
     }
 
+    /**
+     * 填空题作答：把输入框里的文字直接写进答案（不判分）。
+     *
+     * 与 [select] 同一条规则：已判过分的题不能改。文本原样保存 —— 归一化只在判分时做，
+     * 用户看到自己写的内容应保持原样（包括大小写与空格）。
+     */
+    fun setFillAnswer(q: ReviewQuestion, text: String): Boolean {
+        if (isJudged(q)) return false
+        answers[key(q)] = text
+        return true
+    }
+
     /** 确认判分。返回该题是否正确。 */
     fun judge(q: ReviewQuestion): Boolean {
         val k = key(q)
@@ -186,7 +198,7 @@ class PracticeSession(
      * 漏了它，界面看起来是"开关没生效"，用户只会以为程序坏了。
      */
     fun canAutoAdvance(q: ReviewQuestion, enabled: Boolean): Boolean =
-        enabled && !memorize && !q.isMulti
+        enabled && !memorize && !q.isMulti && !q.isFill
 
     /**
      * **交卷时**把"选了答案但没点确认答案"的题一并判分，返回本次新判分的题（按出题顺序）。
@@ -220,6 +232,10 @@ class PracticeSession(
         }
         return newly
     }
+
+    /** 交卷时仍为空白、且尚未判分的题；限时考试会把这些题按错题记录。 */
+    fun unansweredQuestions(): List<ReviewQuestion> =
+        questions.filter { !isJudged(it) && answerOf(it).isNullOrBlank() }
 
     fun clear() {
         answers.clear()
@@ -303,16 +319,20 @@ class PracticeSession(
      * 单独一套口径 —— 从前那个 `resultForTimeout()` 只是 `result()` 的别名，
      * 在补判逻辑落地后它彻底没有存在意义了，已删除。
      *
-     * `unjudged = total - judgedCount`：从头到尾没碰过的题计为未作答，**不算错**，
-     * 正确率的分母仍是已判分数（限时考试到点会留下大片这种题）。
+     * 普通练习里 `unjudged = total - judgedCount` 只表示没做的题，不算错；
+     * 限时考试按考试口径把未作答计为错题，正确率分母固定为整张试卷的总题数。
      */
-    fun result(): PracticeResult = PracticeResult(
-        total = total,
-        answered = answeredCount,
-        correct = correctCount,
-        wrong = judgedCount - correctCount,
-        unjudged = total - judgedCount
-    )
+    fun result(): PracticeResult {
+        val unjudged = total - judgedCount
+        return PracticeResult(
+            total = total,
+            answered = answeredCount,
+            correct = correctCount,
+            wrong = if (timing.isTimed) total - correctCount else judgedCount - correctCount,
+            unjudged = unjudged,
+            unansweredAsWrong = timing.isTimed
+        )
+    }
 
     /**
      * 到点没到点（按墙钟判断）。
@@ -345,9 +365,14 @@ data class PracticeResult(
     val answered: Int,
     val correct: Int,
     val wrong: Int,
-    val unjudged: Int
+    val unjudged: Int,
+    val unansweredAsWrong: Boolean = false
 ) {
-    val accuracy: Float get() = if (answered == 0) 0f else correct.toFloat() / answered
+    val accuracy: Float
+        get() {
+            val denominator = if (unansweredAsWrong) total else answered
+            return if (denominator == 0) 0f else correct.toFloat() / denominator
+        }
 }
 
 /**
@@ -357,6 +382,8 @@ data class PracticeResult(
  * 抽成纯函数是为了能单测，也为了以后想改成"部分得分"时只改这一处。
  */
 fun judgeAnswer(question: ReviewQuestion, userAnswer: String): Boolean {
+    // 填空题是文字作答，按归一化文本比对（见 [fillAnswerMatches]）。
+    if (question.isFill) return fillAnswerMatches(question.answer, userAnswer)
     val a = normalizeAnswer(userAnswer)
     if (a.isEmpty()) return false
     // 两边都排序去重后再比：用户按 D→B→A 的顺序点选，答案本身就是 "ABD"，

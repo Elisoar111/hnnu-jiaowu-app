@@ -17,9 +17,9 @@ import org.junit.Test
 class BundledBanksTest {
 
     @Test
-    fun `内置库清单是四个且总题数为 1059`() {
-        assertEquals(4, BundledBanks.SPECS.size)
-        assertEquals(1059, BundledBanks.TOTAL_QUESTION_COUNT)
+    fun `内置库清单是五个且总题数为 1493`() {
+        assertEquals(5, BundledBanks.SPECS.size)
+        assertEquals(1493, BundledBanks.TOTAL_QUESTION_COUNT)
         assertEquals(
             "SPECS 的 expectedCount 之和应与 TOTAL_QUESTION_COUNT 一致",
             BundledBanks.TOTAL_QUESTION_COUNT,

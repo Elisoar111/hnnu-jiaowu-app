@@ -99,7 +99,9 @@ fun PracticeScreen(
     initialIndex: Int = 0,
     initialSnapshot: String = "",
     /** 作答进度变化时回调（用于把进度写到本地存档，支持"继续上次练习"）。 */
-    onProgress: (index: Int, snapshot: String) -> Unit = { _, _ -> }
+    onProgress: (index: Int, snapshot: String) -> Unit = { _, _ -> },
+    /** 正式交卷后立即作废「继续上次练习」存档，避免总结页退出后又接回已判分的旧卷。 */
+    onSubmitted: () -> Unit = {}
 ) {
     val db = remember { ReviewDatabase.get(context) }
     val scope = rememberCoroutineScope()
@@ -171,10 +173,14 @@ fun PracticeScreen(
         // 正确率也不对。根因是「确认答案」被当成了"这题算不算数"的开关 —— 它其实只是
         // "现在揭晓解析"。补判的这批同样要**落库**，否则交卷后数字变了、错题本却没记住。
         val newlyJudged = session.judgePending()
-        if (newlyJudged.isNotEmpty()) {
+        val unanswered = if (session.timing.isTimed) session.unansweredQuestions() else emptyList()
+        if (newlyJudged.isNotEmpty() || unanswered.isNotEmpty()) {
             ui.answerVersion++
             // 补判的这批一次批量落库（单事务），不再每题一个协程一个事务。
-            recordAll(newlyJudged.map { q -> q to session.isCorrect(q) })
+            recordAll(
+                newlyJudged.map { q -> q to session.isCorrect(q) } +
+                    unanswered.map { q -> q to false }
+            )
         }
         summary = practiceSummaryOf(
             result = session.result(),
@@ -182,13 +188,14 @@ fun PracticeScreen(
             durationSeconds = session.timing.durationSeconds,
             timedOut = timedOut
         )
+        onSubmitted()
     }
 
     /**
      * 「交卷」的唯一入口：还有没答的题时先问一句。
      *
      * 交卷是**不可撤销**的：summary 一旦非空，整屏换成总结页，练习页再也回不去。
-     * 而「交卷」既常驻在底栏、又是答题卡底部的全宽主按钮 —— 手指划过就结束一整轮，
+     * 底栏只在最后一题显示「交卷」，答题卡底部也有全宽主按钮 —— 手指划过就可能结束一整轮，
      * 上一轮的进度也随之作废。所以在真有题没答时拦一下（把还剩几题说清楚，
      * 比一句「确定吗」有用）；已答满时不拦，那时弹窗只是多一次点击。
      *
@@ -309,7 +316,9 @@ fun PracticeScreen(
     //
     // 丢的只有最近 250ms 内的**选择**（还没判分的那一下）；已判分的答案在判分那一刻
     // 就落了库，不受影响。附带好处：恢复效果一定先于保存效果执行，不再依赖声明顺序。
-    LaunchedEffect(ui.answerVersion, index, session) {
+    LaunchedEffect(ui.answerVersion, index, session, summary) {
+        // 交卷后整屏已切到总结页，不能再把这次的判分快照写回「继续上次练习」。
+        if (summary != null) return@LaunchedEffect
         if (ui.answerVersion > 0) delay(SNAPSHOT_DEBOUNCE_MS)
         val encoded = session.exportState()
         if (encoded.isNotEmpty() || answersSnapshot.isEmpty()) answersSnapshot = encoded
@@ -335,7 +344,7 @@ fun PracticeScreen(
         )
         SummaryPane(
             summary = shown,
-            cells = answerSheetCells(session),
+            cells = answerSheetCells(session, unansweredAsWrong = session.timing.isTimed),
             onDone = { onFinished(session.result()) }
         )
         return
@@ -347,9 +356,9 @@ fun PracticeScreen(
         title = title,
         subtitle = when {
             session.total == 0 -> null
-            session.memorize -> "背题模式 · 答案与解析直接展示"
-            session.timing.isTimed -> "限时考试 · 交卷后查看对错"
-            else -> "逐题练习 · 判分后查看解析"
+            session.memorize -> "背题模式"
+            session.timing.isTimed -> "限时考试"
+            else -> "逐题练习"
         },
         onBack = onBack
     ) { padding ->
@@ -448,6 +457,10 @@ fun PracticeScreen(
                         question = current,
                         session = session,
                         version = ui.answerVersion,
+                        onFillChange = { text ->
+                            session.setFillAnswer(current, text)
+                            ui.answerVersion++
+                        },
                         onSelect = { letter ->
                             session.select(current, letter)
                             ui.answerVersion++
@@ -506,9 +519,10 @@ fun PracticeScreen(
             val currentJudged = remember(question, ui.answerVersion) { session.isJudged(question) }
             PracticeNavigationBar(
                 memorize = session.memorize,
+                examMode = session.timing.isTimed,
                 isLast = isLast,
                 canGoBack = index > 0,
-                needsConfirmation = !session.memorize && !currentJudged,
+                needsConfirmation = !session.memorize && !session.timing.isTimed && !currentJudged,
                 canConfirm = currentAnswer.isNotBlank(),
                 onPrevious = { if (index > 0) index-- },
                 onConfirm = {
@@ -523,13 +537,14 @@ fun PracticeScreen(
         }
     }
 
-        // AI 悬浮球：常驻练习页、可拖拽、贴边吸附；生成中带进度环（取代旧的全局
-        // 「AI 正在生成」胶囊），点击打开 AI 讲解弹窗，未配 Key 时直接去设置页。
-        AiFloatingBall(
-            busy = ai.busy,
-            contentDescription = "AI 讲解",
-            onClick = { if (ai.configured) ui.showAi = true else onOpenAiSettings() }
-        )
+        // 限时考试中禁用 AI 答疑，避免把考试题直接发给 AI；练习与背题模式保留入口。
+        if (!session.timing.isTimed) {
+            AiFloatingBall(
+                busy = ai.busy,
+                contentDescription = "AI 讲解",
+                onClick = { if (ai.configured) ui.showAi = true else onOpenAiSettings() }
+            )
+        }
     }
 
     // ── 交卷确认 ──────────────────────────────────────────────────────────
@@ -538,7 +553,11 @@ fun PracticeScreen(
     if (confirmSubmit) {
         SystemConfirmDialog(
             title = "还有 ${session.total - session.answeredCount} 题没作答",
-            text = "交卷后这一轮就结束了，没答的题会记成未作答，正确率只按已答的题算。",
+            text = if (session.timing.isTimed) {
+                "交卷后这一轮就结束了，未作答的题会按答错计入成绩和错题本。"
+            } else {
+                "交卷后这一轮就结束了，没答的题会记成未作答，正确率只按已答的题算。"
+            },
             confirmText = "仍然交卷",
             onConfirm = {
                 confirmSubmit = false
@@ -548,7 +567,7 @@ fun PracticeScreen(
         )
     }
 
-    if (ui.showAi) {
+    if (ui.showAi && !session.timing.isTimed) {
         AiExplainDialog(
             question = question,
             state = ai.state,
@@ -557,6 +576,9 @@ fun PracticeScreen(
             history = ai.history,
             totalUsage = ai.usageTotal,
             onAsk = { extra -> ai.ask(question, session.answerOf(question), extra) },
+            onStop = { ai.stop() },
+            onRetry = { ai.retry() },
+            canRetry = ai.canRetry,
             onOpenSettings = onOpenAiSettings,
             onDismiss = { ui.showAi = false }
         )

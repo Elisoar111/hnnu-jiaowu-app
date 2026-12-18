@@ -70,7 +70,7 @@ fun OnboardingDialog(
             OnboardingEntry(
                 icon = Icons.Outlined.School,
                 title = "学工系统",
-                description = "日常请假与节假日去向登记，提交后实时同步",
+            description = "日常请假与节假日去向登记",
                 target = StartupPage.Xuegong
             ),
             OnboardingEntry(
@@ -109,7 +109,7 @@ fun OnboardingDialog(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "介绍到哪个页面，点一下就带你去那个页面",
+                text = "点下方模块可直达对应页面",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -182,13 +182,6 @@ fun OnboardingDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "以后可以随时在「我的」→ 用户手册 里回顾全部功能。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 18.sp
-            )
         }
     }
 }

@@ -195,9 +195,9 @@ fun LoginScreen(
 
                         Text(
                             text = when {
-                                loginTab == 0 && onPasswordLogin != null -> "使用教务系统的学号与密码登录"
-                                loginTab == 2 && onSendSmsCode != null -> "使用学校统一身份认证绑定的手机号登录"
-                                else -> "请从浏览器复制教务系统登录后的会话 Cookie"
+                                loginTab == 0 && onPasswordLogin != null -> "使用学号与密码"
+                                loginTab == 2 && onSendSmsCode != null -> "使用统一身份认证手机号"
+                                else -> "粘贴浏览器中登录后的 Cookie"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -255,9 +255,9 @@ fun LoginScreen(
                         // 选哪个就在状态标签里写哪个，标签一致、信息密度相同。
                         Text(
                             text = if (useAlternate && school?.hasAlternate() == true) {
-                                "正方教务系统 · 备用入口（IP 直连）"
+                                "正方教务系统 · 备用入口"
                             } else {
-                                "正方教务系统 · 主站（学校域名）"
+                                "正方教务系统 · 主站"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

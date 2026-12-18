@@ -24,7 +24,7 @@ fun StartupPageSettingsDialog(page: StartupPage, onPageChange: (StartupPage) -> 
         confirmButton = { SystemPrimaryButton("完成", onDismiss, Modifier.fillMaxWidth()) }
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("下次启动应用时，直接进入选择的页面。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("选择下次启动时进入的页面。", color = MaterialTheme.colorScheme.onSurfaceVariant)
             SystemPicker(
                 options = StartupPage.entries.map { it.label },
                 selectedIndex = StartupPage.entries.indexOf(page),

@@ -14,7 +14,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * DeepSeek 的一份配置：Key + 模型 + 网络参数。
+ * DeepSeek 的一份配置：Key + 网络参数。
  *
  * 为什么不再有「档案」：上一版支持多套档案（官方 API / 中转站 / 本地推理各一套）
  * 并带主备降级，是为了"换服务商不用重打 Key"。2026-10 用户决定只支持 DeepSeek
@@ -27,20 +27,28 @@ import javax.crypto.spec.GCMParameterSpec
 data class AiConfig(
     val baseUrl: String = AiEndpoint.BASE_URL,
     val apiKey: String = "",
-    val model: String = AiEndpoint.DEFAULT_MODEL,
     val timeoutSeconds: Int = AiConfigRules.DEFAULT_TIMEOUT_SECONDS,
-    val retries: Int = AiConfigRules.DEFAULT_RETRIES
+    val retries: Int = AiConfigRules.DEFAULT_RETRIES,
+    /**
+     * 是否开启深度思考。
+     *
+     * DeepSeek 官方文档写明：**省略 thinking 时默认开启思考模式、effort 默认 high**。
+     * 因此这个字段默认 false，由 [AiChatClient] 在请求体里**显式发送**
+     * `thinking: {"type":"disabled"}`，否则“快速回答”只是字面承诺，实际每次都在思考。
+     * 开启后发送 `enabled` + `reasoning_effort: "high"`，并放宽 max_tokens。
+     */
+    val thinking: Boolean = false
 ) {
-    /** 可以发请求了（三要素齐全）。端点恒定，所以只判 Key 与模型。 */
+    /** 可以发请求了。端点和模型恒定，所以只判 Key。 */
     val isConfigured: Boolean
-        get() = apiKey.isNotBlank() && model.isNotBlank() && baseUrl.isNotBlank()
+        get() = apiKey.isNotBlank() && baseUrl.isNotBlank()
 }
 
 /**
  * AI 配置的本地加密存储（单份配置）。
  *
- * 落盘键与**最早那版单配置存储完全一致**（`api_key` / `model` / `timeout_seconds` /
- * `retries`），这不是巧合而是刻意为之：键名一致 ⇒ 从"最早单配置"升级到本版
+ * 落盘键与**最早那版单配置存储**兼容（`api_key` / `timeout_seconds` / `retries`；
+ * 旧 `model` 键会被忽略并在下次保存时清除），这不是巧合而是刻意为之：键名一致 ⇒ 从"最早单配置"升级到本版
  * **无需迁移**，[load] 第一条分支就读得到。真正需要迁移的只有中间那版多档案
  * 格式（`profiles` JSON + `active_profile`），见 [AiConfigRules.migrateProfiles]。
  *
@@ -60,9 +68,11 @@ object AiConfigStore {
     private const val PREFS = "review_ai_prefs"
 
     private const val KEY_API_KEY = "api_key"
-    private const val KEY_MODEL = "model"
+    /** 旧版可切换模型时留下的键，只在新保存时清掉，不再读取。 */
+    private const val LEGACY_MODEL = "model"
     private const val KEY_TIMEOUT = "timeout_seconds"
     private const val KEY_RETRIES = "retries"
+    private const val KEY_THINKING = "thinking"
 
     /** 中间那版「多档案」的残留键，只在迁移时读一次，迁完即删。 */
     private const val LEGACY_PROFILES = "profiles"
@@ -146,18 +156,19 @@ object AiConfigStore {
         val encrypted = if (config.apiKey.isBlank()) "" else (encrypt(config.apiKey) ?: return false)
         prefs(context).edit()
             .putString(KEY_API_KEY, encrypted)
-            .putString(KEY_MODEL, config.model.trim().ifEmpty { AiEndpoint.DEFAULT_MODEL })
             .putInt(KEY_TIMEOUT, AiConfigRules.clampTimeoutSeconds(config.timeoutSeconds))
             .putInt(KEY_RETRIES, AiConfigRules.clampRetries(config.retries))
+            .putBoolean(KEY_THINKING, config.thinking)
+            .remove(LEGACY_MODEL)
             // 顺手清掉多档案时代的残留键：用户在这里保存过一次，就没有再回退到旧格式的理由。
             .remove(LEGACY_PROFILES)
             .remove(LEGACY_ACTIVE)
             .apply()
         // 缓存必须跟着更新，否则保存后同进程内仍然读回旧配置。
         cached = config.copy(
-            model = AiConfigRules.normalizeModel(config.model),
             timeoutSeconds = AiConfigRules.clampTimeoutSeconds(config.timeoutSeconds),
-            retries = AiConfigRules.clampRetries(config.retries)
+            retries = AiConfigRules.clampRetries(config.retries),
+            thinking = config.thinking
         )
         return true
     }
@@ -177,9 +188,10 @@ object AiConfigStore {
             // 解不开就按"没填 Key"处理，让用户重填 —— 整份配置丢掉会把模型与
             // 网络参数也一起清空，那是不必要的损失。
             apiKey = prefs.getString(KEY_API_KEY, null)?.takeIf { it.isNotBlank() }?.let { decrypt(it) }.orEmpty(),
-            model = AiConfigRules.normalizeModel(prefs.getString(KEY_MODEL, null)),
             timeoutSeconds = readTimeout(context),
-            retries = readRetries(context)
+            retries = readRetries(context),
+            // 老版本没有这个键：默认 false（快速回答），并在请求里显式关闭思考。
+            thinking = prefs.getBoolean(KEY_THINKING, false)
         )
     }
 
@@ -251,7 +263,7 @@ object AiConfigStore {
 /**
  * 配置里**不依赖 Android** 的那部分判据。
  *
- * 抽出来是为了能在 JVM 单测里直接跑：夹取范围、旧模型名改写、多档案迁移这三件事
+     * 抽出来是为了能在 JVM 单测里直接跑：夹取范围与多档案迁移这两件事
  * 一旦写错，表现是"设置页填了 5 秒超时、实际还是 120 秒""老配置升级后请求被转到
  * 另一个模型计费""用户升级后 Key 消失"—— 都属于上真机也难察觉的类型。
  */
@@ -268,21 +280,6 @@ object AiConfigRules {
     /** 迁移时判定"这条旧档案是不是 DeepSeek 的"。用子串而非严格相等，兼容带尾斜杠/带路径的写法。 */
     private const val DEEPSEEK_HOST = "api.deepseek.com"
 
-    /**
-     * 已下线 / 已改名的旧模型名 → 现行名。
-     *
-     * 官方文档（2026-10）写明：旧名仍可调用，但**对应模型已下线**，请求会由
-     * DeepSeek-V4.1-Flash 提供并按 Flash 价格计费。既然服务端反正会把它落到
-     * Flash 上，不如在本地就改写成现行名 —— 否则界面上芯片全不选中，用户会以为
-     * 配置坏了。统一落到 [AiEndpoint.DEFAULT_MODEL]，与文档描述的实际行为一致。
-     */
-    private val STALE_MODELS = mapOf(
-        "deepseek-chat" to AiEndpoint.DEFAULT_MODEL,
-        "deepseek-reasoner" to AiEndpoint.DEFAULT_MODEL,
-        "deepseek-v4-flash" to AiEndpoint.DEFAULT_MODEL,
-        "deepseek-v4-flash-vision-exp" to AiEndpoint.DEFAULT_MODEL
-    )
-
     /** 超时秒数夹取；null 或越界 → 默认 120。 */
     fun clampTimeoutSeconds(value: Int?): Int =
         if (value != null && value in TIMEOUT_MIN..TIMEOUT_MAX) value else DEFAULT_TIMEOUT_SECONDS
@@ -292,20 +289,6 @@ object AiConfigRules {
         if (value != null && value in RETRIES_MIN..RETRIES_MAX) value else DEFAULT_RETRIES
 
     /**
-     * 模型名归一化：空白 → 默认；旧名 → 现行名；**其余原样保留**。
-     *
-     * 刻意不做"不在 [AiEndpoint.MODELS] 里就退回默认"：模型名会变，而设置页的
-     * 「获取可用模型」会按用户自己的 Key 从服务端拉一份**列表外的**名字下来。
-     * 若在读取时强行收敛到预置两项，用户从服务端选中的新模型名会在下一次进入
-     * 设置页时被静默改回默认值 —— 那是"看着保存成功、其实没生效"的静默错误。
-     */
-    fun normalizeModel(raw: String?): String {
-        val t = raw?.trim().orEmpty()
-        if (t.isEmpty()) return AiEndpoint.DEFAULT_MODEL
-        return STALE_MODELS[t] ?: t
-    }
-
-    /**
      * 中间那版「多档案」JSON → 一份 [AiConfig]。
      *
      * 结构为 `[{"name":…,"baseUrl":…,"model":…,"apiKey":"<密文>"}, …]`，外加一个
@@ -313,7 +296,7 @@ object AiConfigRules {
      *  - 只考虑 `baseUrl` 含 `api.deepseek.com` 的档案 —— 把一条 OpenAI 的 Key
      *    迁过来、却指向 DeepSeek 端点，只会得到一个语义混乱的 401；
      *  - 候选里优先取激活名那条，否则取第一条；
-     *  - Key 解不开（`decrypt` 返回 null）时保留模型与网络参数、Key 置空，
+     *  - Key 解不开（`decrypt` 返回 null）时保留网络参数、Key 置空，
      *    让用户只重填 Key，而不是整份配置重来。
      *
      * @param decrypt 注入的解密函数（单测传恒等变换即可覆盖解析逻辑）。
@@ -342,8 +325,7 @@ object AiConfigRules {
         val encrypted = picked.optString("apiKey")
         return AiConfig(
             baseUrl = AiEndpoint.BASE_URL,
-            apiKey = if (encrypted.isBlank()) "" else (decrypt(encrypted) ?: ""),
-            model = normalizeModel(picked.optString("model"))
+            apiKey = if (encrypted.isBlank()) "" else (decrypt(encrypted) ?: "")
         )
     }
 }

@@ -210,7 +210,7 @@ class ReviewQuestionTest {
             id = "1", type = ReviewQuestion.TYPE_SINGLE, stem = "中国的首都是？",
             options = listOf("北京", "上海"), answer = "A", chapter = "地理"
         )
-        val prompt = AiChatClient.buildQuestionPrompt(question)
+        val prompt = AiPrompts.buildQuestionPrompt(question)
         assertTrue(prompt.contains("中国的首都是？"))
         assertTrue(prompt.contains("A. 北京"))
         assertTrue(prompt.contains("B. 上海"))
@@ -226,7 +226,7 @@ class ReviewQuestionTest {
             id = "1", type = ReviewQuestion.TYPE_SINGLE, stem = "题干",
             options = listOf("甲", "乙"), answer = "A", chapter = ""
         )
-        val prompt = AiChatClient.buildQuestionPrompt(question, userAnswer = "B")
+        val prompt = AiPrompts.buildQuestionPrompt(question, userAnswer = "B")
         assertTrue(prompt.contains("我的作答：B"))
         assertTrue(prompt.contains("回答错误"))
         assertTrue(prompt.contains("为什么会选错"))
@@ -238,9 +238,19 @@ class ReviewQuestionTest {
             id = "1", type = ReviewQuestion.TYPE_SINGLE, stem = "题干",
             options = listOf("甲", "乙"), answer = "A", chapter = ""
         )
-        val prompt = AiChatClient.buildQuestionPrompt(question, userAnswer = "A")
+        val prompt = AiPrompts.buildQuestionPrompt(question, userAnswer = "A")
         assertTrue(prompt.contains("回答正确"))
         assertFalse(prompt.contains("为什么会选错"))
+        assertTrue(prompt.contains("关键点或易错点"))
+    }
+
+    @Test
+    fun `系统提示词要求以题库答案为准且不擅自改答案`() {
+        // 官方没有“题库权威性”约束，模型可能凭常识推翻有争议的题库答案；
+        // 这里钉住教学口径：有疑点可以指出，但不能擅自改答案或编造信息。
+        assertTrue(AiPrompts.SYSTEM_PROMPT.contains("以题目给出的正确答案为准"))
+        assertTrue(AiPrompts.SYSTEM_PROMPT.contains("不要擅自改动答案"))
+        assertTrue(AiPrompts.SYSTEM_PROMPT.contains("不要编造"))
     }
 
     // —— AI 输入框预填（用户「看到哪题就把题目作为提示词，等我补充」）
@@ -252,7 +262,7 @@ class ReviewQuestionTest {
 
     @Test
     fun `预填文本带题干与作答但不含正确答案`() {
-        val text = AiChatClient.buildPrefillText(sampleQuestion(), userAnswer = "C")
+        val text = AiPrompts.buildPrefillText(sampleQuestion(), userAnswer = "C")
         assertTrue(text.contains("中国近现代史"))
         assertTrue(text.contains("我选了 C"))
         // 🔴 答案不能提前剧透 —— 它由 buildQuestionPrompt 在发请求时才给模型。
@@ -262,21 +272,21 @@ class ReviewQuestionTest {
 
     @Test
     fun `未作答时预填文本不含我选了`() {
-        val text = AiChatClient.buildPrefillText(sampleQuestion())
+        val text = AiPrompts.buildPrefillText(sampleQuestion())
         assertFalse(text.contains("我选了"))
     }
 
     @Test
     fun `预填以我想问结尾作为光标停靠点`() {
-        val text = AiChatClient.buildPrefillText(sampleQuestion())
+        val text = AiPrompts.buildPrefillText(sampleQuestion())
         assertTrue(text.trimEnd().endsWith("我想问："))
     }
 
     @Test
     fun `剥离预填后只剩用户补充`() {
         val q = sampleQuestion()
-        val input = AiChatClient.buildPrefillText(q, "C") + "为什么 1937 年也算开端？"
-        val extra = AiChatClient.stripPrefill(input, q, "C")
+        val input = AiPrompts.buildPrefillText(q, "C") + "为什么 1937 年也算开端？"
+        val extra = AiPrompts.stripPrefill(input, q, "C")
         // 剥干净后不能还留着题干（否则模型会把题干当用户提问重复收一遍）
         assertFalse(extra.contains("中国近现代史"))
         assertEquals("为什么 1937 年也算开端？", extra)
@@ -286,23 +296,23 @@ class ReviewQuestionTest {
     fun `用户未改动预填时剥离结果为空`() {
         val q = sampleQuestion()
         // 原样发送（用户只想让 AI 讲题）⇒ 补充内容为空，走默认讲解分支
-        assertEquals("", AiChatClient.stripPrefill(AiChatClient.buildPrefillText(q, "C"), q, "C"))
+        assertEquals("", AiPrompts.stripPrefill(AiPrompts.buildPrefillText(q, "C"), q, "C"))
     }
 
     @Test
     fun `剥离不因正文含我想问而误伤`() {
         val q = sampleQuestion()
         val extra = "我想问：是不是1919年"
-        val input = AiChatClient.buildPrefillText(q, "C") + extra
+        val input = AiPrompts.buildPrefillText(q, "C") + extra
         // 用「前缀整体 removePrefix」而非「找最后一个『我想问：』」，
         // 用户正文里再写一次『我想问：』必须原样保留
-        assertEquals(extra, AiChatClient.stripPrefill(input, q, "C"))
+        assertEquals(extra, AiPrompts.stripPrefill(input, q, "C"))
     }
 
     @Test
     fun `超长题干预填要截断`() {
         val long = "题".repeat(200)
-        val text = AiChatClient.buildPrefillText(sampleQuestion(long))
+        val text = AiPrompts.buildPrefillText(sampleQuestion(long))
         // 截断到 60 字 + 省略号，后面再跟「\n\n我想问：」
         assertTrue(text.contains("…"))
         assertTrue(
@@ -310,16 +320,16 @@ class ReviewQuestionTest {
             text.length <= 60 + 1 + "\n\n我想问：".length
         )
         // 短题干不截断
-        assertFalse(AiChatClient.buildPrefillText(sampleQuestion("短题干")).contains("…"))
+        assertFalse(AiPrompts.buildPrefillText(sampleQuestion("短题干")).contains("…"))
     }
 
     @Test
     fun `对话历史长度受上限约束`() {
         // 8 轮足够覆盖单题追问，又不会把请求撑爆
-        assertEquals(8, AiChatClient.HISTORY_LIMIT)
+        assertEquals(8, AiPrompts.HISTORY_LIMIT)
         val history = (1..20).map { AiChatClient.Turn.user("第${it}轮") }
-        assertEquals(8, history.takeLast(AiChatClient.HISTORY_LIMIT).size)
+        assertEquals(8, history.takeLast(AiPrompts.HISTORY_LIMIT).size)
         // 保留的是最近 8 轮，不是最早 8 轮
-        assertEquals("第20轮", history.takeLast(AiChatClient.HISTORY_LIMIT).last().content)
+        assertEquals("第20轮", history.takeLast(AiPrompts.HISTORY_LIMIT).last().content)
     }
 }

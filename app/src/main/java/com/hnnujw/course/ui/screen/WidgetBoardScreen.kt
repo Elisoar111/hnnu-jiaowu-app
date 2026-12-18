@@ -165,7 +165,7 @@ fun WidgetBoardScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 SystemTopBar(
                     title = "组件工作台",
-                    subtitle = if (editing) "拖动排序 · 右上角可改尺寸 / 加到桌面 / 移除" else "长按卡片进入编辑",
+                    subtitle = if (editing) "编辑模式" else null,
                     collapseFraction = headerCollapse,
                     navigationIcon = {
                         GlassCircleButton(
@@ -463,9 +463,7 @@ private fun WidgetBoardHomeHint(modifier: Modifier = Modifier) {
                 color = appearance.onSurface
             )
             Text(
-                text = "长按桌面空白处 →「卡片」→ 卡片中心 → 一直往下滑到最底部 →「插件」→ 选「校园助理」，" +
-                    "就能添加下一节课、今日课表、考试倒计时等七种组件。" +
-                    "桌面菜单里若直接有「小组件 / 桌面工具」，从那里进也一样。",
+                text = "长按桌面空白处 → 卡片 → 插件 → 校园助理。",
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
                 color = appearance.onSurfaceVariant
@@ -490,7 +488,7 @@ private fun BoardEmptyState(onAdd: () -> Unit, modifier: Modifier = Modifier) {
             color = appearance.onSurface
         )
         Text(
-            text = "添加课表、考试倒计时、成绩这些卡片，摆成一屏自己顺手的样子。",
+            text = "添加常用卡片到这里。",
             fontSize = 12.sp,
             lineHeight = 17.sp,
             color = appearance.onSurfaceVariant
@@ -514,7 +512,7 @@ private fun ResizeSheet(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "${spec?.title.orEmpty()} · 当前「${instance.size.label}」。小尺寸只放最关键的一行，大尺寸才铺得开列表。",
+                text = "${spec?.title.orEmpty()} · 当前「${instance.size.label}」",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -621,9 +619,7 @@ private fun WidgetPickerSheet(
             // "长按 → 小组件"白找一趟（那个菜单项压根不存在），也不能让他一直点"添加到桌面"等一个
             // 永远不会出现的确认框。
             Text(
-                text = "「添加到桌面」在多数系统上会弹出确认框，点「添加」卡片就落到桌面上了。" +
-                    "OPPO / 一加 / realme 的 ColorOS 不弹这个框，请改用桌面自己的入口：" +
-                    "长按桌面空白处 →「卡片」→ 卡片中心 → 一直往下滑到最底部 →「插件」→ 选「校园助理」。",
+                text = "多数系统会弹出确认框；ColorOS 请用桌面入口：长按空白处 → 卡片 → 插件 → 校园助理。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

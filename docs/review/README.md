@@ -114,6 +114,8 @@
 总结页面要添加鼓励语」，并追加「总结页面还是要有**本次答题的数据**的」。
 
 - **入口**：练习页底部最后一题由「完成」改「**提交**」（走主按钮样式，与「下一题」拉开层级）；
+  2026-12 起非考试模式的普通题之间**不再显示「交卷」**，只在最后一题收尾；考试模式同样
+  是末题「交卷」、非末题「下一题」。
   **答题卡页底部也加了「提交」**（答题卡是"交卷前最后一眼"，用户在这里最容易想交卷）；
   **限时到点自动交卷也走同一条路径** —— 被强制收卷的人比谁都更需要立刻看到结果。
 - **背题模式例外**：不判分，最后一题仍叫「完成」并直接返回；答题卡底部改成一句
@@ -264,7 +266,10 @@ Markdown"而走纯文本分支，原样露出来。三种来源：空加粗 `***
 - **斩 ≠ 已掌握**：斩题是主观跳过，不动错题本状态（`SlashPolicy.wrongStatusAfterSlash` 用恒等
   钉住这条不变量）。
 - **背题不计入统计**：不判分、不进错题本、不改掌握度。
-- 错题本的筛选 / 排序 / 汇总全在纯函数 `WrongBookLogic` 里，界面不自己判掌握状态。
+- 错题本的筛选 / 排序 / 汇总全在纯函数 `WrongBookLogic` 里，界面不自己判掌握状态；
+  状态筛选计数由 `wrongFilterCounts` 复用同一判据。首页以「待复习」大数 + 今日到期
+  快捷开练为主操作，状态芯片常驻、章节与排序按需展开，减少首屏控件占位。
+  空章节显示为「未分章」，开练时 SQL 真正匹配空 `chapter`，不会拿展示名误查。
   汇总的「今日到期」**不含已掌握**，与 `dueWrongQuestions` 的 SQL 条件 `mastered = 0` 对齐。
 - **答题卡四态**（`AnswerSheet`）：未作答 / 选了未确认 / 答对 / 答错。**未作答优先于一切** ——
   背题模式从不作答，若先判 `judged`/`correct` 会把整张卡涂成"答错"。判据在 `answerSheetStatus`。
@@ -314,19 +319,34 @@ Markdown"而走纯文本分支，原样露出来。三种来源：空加粗 `***
 ## AI 答疑
 
 - **只支持 DeepSeek 一家**（2026-10 用户要求「只支持 deepseek，档案删除」）：端点固定
-  `https://api.deepseek.com`，模型 `deepseek-flash`（默认）/ `deepseek-v4-pro`。
+  `https://api.deepseek.com`，模型固定 `deepseek-flash`（指向 DeepSeek-V4.1-Flash-1214）——
+  2026-12-18 按官方模型 & 价格页核对。用户不再选择模型，应用也不拉取 `/models`；
+  旧配置里的 `model` 字段读取时忽略、下次保存时清除。
   `AiEndpoint` 因此只剩一份常量；`chatUrl()` **不补 `/v1`**（DeepSeek 不需要，补了反而 404）。
-  旧名 `deepseek-chat` / `deepseek-reasoner` / `deepseek-v4-flash` 对应模型**已下线**，
-  `AiConfigRules.normalizeModel` 在**读取时**把它们改写为默认模型，但**清单外的名字原样保留**
-  —— 否则用户用「获取可用模型」选中的新模型下次进页面会被静默改回去。
 - **没有档案、没有主备降级**（`AiProfile` / `AiFailover` 已删除）：只有 DeepSeek 一家时，
   "换一条档案重试"没有意义。401/403 这类 Key 问题**不原地重试**（重试 100 次还是同一个结果）。
   中间版本遗留的 `profiles` JSON 由 `AiConfigRules.migrateProfiles` 迁移，**只迁含
   `api.deepseek.com` 的档案**（把 OpenAI 的 Key 迁来指向 DeepSeek 只会得到语义混乱的 401）。
-- **刻意不启用** `thinking: {"type":"enabled"}` 与 `reasoning_effort`：会显著拉长首字延迟并多烧
-  token，而本模块的用法是「针对一道选择题问一句」，收益不成正比。
+- **思考模式显式控制**（2026-12 按官方文档修正）：DeepSeek API **默认开启思考模式**且 effort
+  默认 high，旧实现不传 `thinking` 实际每次都会先思考。现在 `AiConfig.thinking` 默认 false，
+  请求体**显式发送** `thinking: {"type":"disabled"}`（快速回答）；设置页可切换「深度思考」，
+  开启时发送 `{"type":"enabled"}` + `reasoning_effort: "high"`，且把 `max_tokens` 提到 8192
+  （思考 token 计入 `max_tokens`，1200 容易被思考吃光导致正文为空）。`temperature` 只在
+  非思考模式发送（官方文档：思考模式下不生效）。
 - **流式输出**：SSE 逐字上屏，思考态（`reasoning_content`）弱化色小字单列。
-  **已吐出过内容就不再重试** —— 否则用户会看到两段半截回答拼在一起。
+  **已吐出过正文或思考就不再重试**——否则用户会看到两段半截回答拼在一起。
+  解析器同时处理同一 chunk 里的 content / reasoning / `finish_reason` / `usage`：
+  官方文档说明 usage 附着在最后一个 chunk 上而不是独立尾包，旧解析“先见 delta 就返回”
+  会丢掉用量。`finish_reason=length` 等会提示“回答可能不完整”。
+- **可取消 + 可重试**：`PracticeAiController` 持有请求协程，点「停止生成」、切题、离开页面
+  会取消协程并主动 `call.cancel()` 中断在途 HTTP（`CoroutineScope + awaitCancellation`
+  监听取消，避免阻塞式 `execute()` 占住 IO 线程到超时）。失败保留已生成正文并提供「重试上次提问」。
+  发送后清空输入框，继续追问不必手动删旧文本。
+- **测试连接固定关闭思考**：探测请求只需要验证鉴权/模型/端点，固定
+  `thinking.type=disabled`、`max_tokens=32`；HTTP 200 但不是合法 JSON 时明确报告“无法解析”，
+  不再出现“连接正常但没有回复”。
+- **错误码与重试**：HTTP 错误优先透出服务端 `error.message`；本地兜底覆盖官方错误码
+  400/401/402/408/413/422/429/5xx。重试覆盖 IO 异常、408、429、5xx。
 - **思考过程可折叠 + 用量显示**（v1.2.7 新增）：流式中默认展开、出正文后自动收起，
   也可手动展开/收起；折叠条显示「思考过程（N 字）」。`AiUiState.Done` 带 `reasoning` ——
   此前 `readStream` / `readWholeBody` 把 `ChatReply.reasoning` 丢了，流式一结束思考过程就
@@ -364,8 +384,10 @@ Markdown"而走纯文本分支，原样露出来。三种来源：空加粗 `***
 | `review/ReviewPrefs.kt` | 复习模块本地偏好（选项乱序开关，默认关；演示题库播种标记 `demo_bank_seeded`） |
 | `review/BundledBanks.kt` | 内置题库规格：`SPECS`（4 份正式库，**只作为仓库可选项**，不再自动全量导入）+ `DEMO_SPEC`（演示题库，**不进仓库**、只播种一次）+ `ensureDemoBank` |
 | `review/AiEndpoint.kt` | DeepSeek 端点 / 模型常量（纯常量，无逻辑） |
-| `review/AiConfigStore.kt` | 单配置 + 网络参数的加密存储（含 `AiConfigRules`） |
-| `review/AiChatClient.kt` | DeepSeek 客户端（SSE 流式 / 重试 / 用量 / 模型列表） |
+| `review/AiConfigStore.kt` | 单配置 + 网络参数的加密存储（含 `AiConfigRules`：模型归一化 / 迁移） |
+| `review/AiChatProtocol.kt` | Chat Completions 请求体构造与响应/SSE 解析（纯协议层） |
+| `review/AiPrompts.kt` | 系统提示词、题目提示词与预填文案（纯提示词层） |
+| `review/AiChatClient.kt` | DeepSeek 传输层（SSE 流式 / 重试 / 取消 / 用量 / 模型列表 / 测试连接） |
 | `review/ui/ReviewHomeScreen.kt` | 题库练习首页（单段「我的题库」+ 排序 + 「题库仓库」入口 + AI 设置入口） |
 | `review/ui/ReviewMotion.kt` | 卡片入场动效的进度源（复用全项目 `ModuleMotion`） |
 | `review/ui/BankDetailScreen.kt` | 题库详情页（章节多选折叠 → 模式滚轮 + 考试时长 → 开始练习 → 错题本 / 收藏） |
@@ -376,7 +398,9 @@ Markdown"而走纯文本分支，原样露出来。三种来源：空加粗 `***
 | `review/ui/PracticeScreen.kt` | 逐题练习（唯一承担滚动的一层）+ 答题卡 + **总结页**（`SummaryPane`） |
 | `review/ui/QuestionCard.kt` | 题目卡片（**纯展示，内部不可再套滚动容器**） |
 | `review/ui/ReviewButtons.kt` | 复习模块专用按钮（`ConfirmButton` / `SecondaryAction`） |
-| `review/ui/AiExplainPanel.kt` | AI 讲解面板（流式 / 追问） |
+| `review/ui/AiExplainDialog.kt` | AI 讲解弹窗（流式 / 追问 / 停止 / 重试 / 思考折叠 / 用量） |
+| `review/ui/PracticeAiController.kt` | AI 答疑状态机（配置加载 / 对话历史 / 流式请求 / 取消） |
+| `review/ui/PracticeAiFloatingBall.kt` | 可拖拽吸附的 AI 悬浮球（生成中显示进度环） |
 | `review/ui/AiSettingsScreen.kt` | AI 设置（仅 DeepSeek）+ 题库格式说明 |
 | `ReviewActivity.kt` | 宿主与页面流转 |
 

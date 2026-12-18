@@ -12,8 +12,8 @@ import org.junit.Test
  *  1. **正确率的分母**。`PracticeResult.answered` 是"碰过的题"（含"选了但没确认"），
  *     而界面副标题用的是"已判分的题"。混用会出现"顶部 67%、总结页 40%"这种
  *     自相矛盾的数字。
- *  2. **未作答不算错**。到点自动交卷时会有大片未作答的题，把它们算进分母等于
- *     惩罚"没来得及做"，正确率会毫无意义地塌下去。
+ *  2. **考试与练习口径不同**：普通练习只按已判分题算正确率；限时考试把未作答
+ *     并入答错，正确率分母固定为总题数。
  *  3. **鼓励语不能撒谎**。「一题都没答」和「全错」是两件事，不能都给一句"别灰心"；
  *     边界（85 还是 80）写错没人看得出来，所以逐个钉住。
  */
@@ -121,6 +121,27 @@ class PracticeSummaryTest {
         )
         assertEquals(2, s.judged)
         assertEquals(50, s.accuracyPercent)
+    }
+
+    @Test
+    fun `限时考试未作答并入答错且分母为总题数`() {
+        val s = practiceSummaryOf(
+            result = PracticeResult(
+                total = 3,
+                answered = 1,
+                correct = 1,
+                wrong = 0,
+                unjudged = 2,
+                unansweredAsWrong = true
+            ),
+            elapsedSeconds = 30,
+            durationSeconds = 1800
+        )
+        assertEquals(3, s.judged)
+        assertEquals(2, s.wrong)
+        assertEquals(33, s.accuracyPercent)
+        assertEquals("共 3 题 · 答对 1 · 答错 2（含未作答 2）", s.tallyLabel)
+        assertTrue(s.encouragement.contains("按答错计入"))
     }
 
     // ── 鼓励语分档 ──────────────────────────────────────────────────────────

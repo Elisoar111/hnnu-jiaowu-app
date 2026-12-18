@@ -271,9 +271,9 @@ fun ScheduleSettingsScreen(
                         InsetGroupedSection(
                             header = "自定义课程",
                             footer = if (customCourses.isEmpty()) {
-                                "还没有自定义课程。补课生成的课程也会出现在这里，可以随时删除。"
+                                "还没有自定义课程。"
                             } else {
-                                "点课程可修改；点右侧删除按钮移除该课程（补课生成的课程同样可删）。"
+                                null
                             }
                         ) {
                             InsetGroupedRow(title = "添加课程", subtitle = "课程只保存在当前账号", onClick = onAddCustomCourse)
@@ -286,7 +286,7 @@ fun ScheduleSettingsScreen(
                             if (!showWeekendLocal && onMakeUpCourse != null) {
                                 InsetGroupedRow(
                                     title = "补课",
-                                    subtitle = "把某一周的某天课程整体搬到周六或周日，补完可在日视图查看",
+                                    subtitle = "把某天课程整体移到周六或周日",
                                     onClick = onMakeUpCourse
                                 )
                             }
@@ -335,7 +335,7 @@ fun ScheduleSettingsScreen(
                                 icon = Icons.Outlined.NotificationsActive,
                                 iconTint = Color(0xFF0A84FF),
                                 title = "课程提醒",
-                                subtitle = reminderSummary ?: "总开关、提前时间与权限自检",
+                                subtitle = reminderSummary ?: "总开关与权限",
                                 showDivider = false,
                                 onClick = onOpenReminderSettings
                             )
@@ -346,7 +346,7 @@ fun ScheduleSettingsScreen(
                     InsetGroupedSection(header = "课表显示") {
                         InsetGroupedRow(
                             title = "显示密度",
-                            subtitle = "名称和地点仍可完整查看",
+                            subtitle = null,
                             trailing = {
                                 SystemPicker(
                                     options = listOf("标准", "紧凑"),
@@ -365,7 +365,7 @@ fun ScheduleSettingsScreen(
                         // 日视图不受影响：那是周末课程唯一的展示位置。
                         InsetGroupedRow(
                             title = "显示周末",
-                            subtitle = "隐藏后周视图只显示周一至周五；周末课程仍可在日视图查看",
+                            subtitle = "仅影响周视图",
                             trailing = {
                                 SystemPicker(
                                     options = listOf("显示", "隐藏"),
@@ -386,7 +386,7 @@ fun ScheduleSettingsScreen(
                             icon = Icons.Filled.FormatSize,
                             iconTint = Color(0xFF34C759),
                             title = "课表字号",
-                            subtitle = "只影响课表内的课程卡片与节次时间",
+                            subtitle = "仅影响课表",
                             trailing = {
                                 SystemPicker(
                                     options = ScheduleFontScaleOptions.map { it.second },
@@ -405,7 +405,7 @@ fun ScheduleSettingsScreen(
                     StaggerIn(index = 0, settled = entranceSettled) {
                         InsetGroupedSection(
                             header = "基础设置",
-                            footer = "未设置第一周日期时，秋季学期默认 9 月 1 日、春季学期默认 3 月 1 日所在周为第一周；如需精确周次，点上方手动指定。"
+                            footer = "未设置时按 9 月 1 日 / 3 月 1 日所在周推算。"
                         ) {
                             // 把「当前实际生效的日期」直接写在副标题里：
                             // 用户不需要连电脑抓日志也能看出日期是【自己设的】还是【按学期推算的】——
@@ -416,12 +416,9 @@ fun ScheduleSettingsScreen(
                                 iconTint = Color(0xFF0A84FF),
                                 title = "第一周开始日期",
                                 subtitle = when {
-                                    effectiveDate.isBlank() ->
-                                        "按所选日期所在周的周一计算周次；当前推算不出日期"
-                                    semesterStartDate > 0L ->
-                                        "按所选日期所在周的周一计算周次；当前生效 $effectiveDate（已按你的设置）"
-                                    else ->
-                                        "按所选日期所在周的周一计算周次；当前生效 $effectiveDate（按学期推算，非你设置）"
+                                    effectiveDate.isBlank() -> "尚未生效"
+                                    semesterStartDate > 0L -> "当前生效 $effectiveDate"
+                                    else -> "当前生效 $effectiveDate（推算）"
                                 },
                                 trailing = {
                                     Text(
@@ -443,7 +440,7 @@ fun ScheduleSettingsScreen(
                                 icon = Icons.Outlined.AccessTime,
                                 iconTint = Color(0xFFFF9F0A),
                                 title = "每天节数",
-                                subtitle = "课表纵向的节次总数",
+                                subtitle = null,
                                 trailing = {
                                     Text(
                                         text = "$periodCount 节",
@@ -462,16 +459,12 @@ fun ScheduleSettingsScreen(
                     if (onSyncSchedule != null) {
                         InsetGroupedSection(
                             header = "课表数据",
-                            footer = if (onImportExcel != null) {
-                                "从 Excel 导入的课表会作为自定义课程加入当前学期，可逐条修改或删除；列按「课程 / 教师 / 地点 / 星期 / 节次 / 周次」自动识别。"
-                            } else {
-                                null
-                            }
+                            footer = null
                         ) {
-                            InsetGroupedRow(title = "同步课表", subtitle = "从教务系统更新正在查看的学期",
+                            InsetGroupedRow(title = "同步课表", subtitle = "更新当前学期",
                                 showDivider = onImportExcel != null, onClick = onSyncSchedule)
                             if (onImportExcel != null) {
-                                InsetGroupedRow(title = "从 Excel 导入", subtitle = "选择 .xlsx 表格，导入为可编辑的课程",
+                                InsetGroupedRow(title = "从 Excel 导入", subtitle = "导入为可编辑课程",
                                     showDivider = false, onClick = onImportExcel)
                             }
                         }
@@ -479,7 +472,7 @@ fun ScheduleSettingsScreen(
                     StaggerIn(index = 1, settled = entranceSettled) {
                         InsetGroupedSection(
                             header = "节次时间",
-                            footer = "点任意一节可用滚轮修改起止时间"
+                            footer = null
                         ) {
                             periodTimes.forEachIndexed { index, periodTime ->
                                 val hasTime = periodTime.startTime.isNotBlank() &&

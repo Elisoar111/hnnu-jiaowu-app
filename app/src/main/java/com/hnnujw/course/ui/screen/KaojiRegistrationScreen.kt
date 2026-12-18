@@ -365,7 +365,7 @@ fun KaojiRegistrationScreen(
                         onLoad = { loadExpired() },
                     )
                     Text(
-                        text = "报名结果以教务系统为准；缴费、打印准考证等后续环节请留意教务通知。",
+                        text = "缴费与准考证打印请留意教务通知。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp,
@@ -482,18 +482,12 @@ private fun KaojiHeaderCard(studentId: String, registeredCount: Int, pageTitle: 
                 )
             }
             Column(Modifier.padding(start = 14.dp)) {
-                Text(
-                    text = "考级项目报名",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
                 if (pageTitle.isNotBlank()) {
                     Text(
                         text = pageTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp)
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -553,7 +547,7 @@ private fun KaojiProjectSection(
 ) {
     InsetGroupedSection(
         header = "可报名项目",
-        footer = "报名开放时间、名额与费用以教务系统为准。"
+        footer = null
     ) {
         if (projects.isEmpty()) {
             Column(Modifier.padding(16.dp)) {
@@ -661,8 +655,7 @@ private fun KaojiRegisteredSection(
             }
             if (totalCount > records.size) {
                 Text(
-                    text = "教务系统该接口一次最多返回 ${KaojiParser.REGISTERED_PAGE_LIMIT} 条，这里显示的是最近 " +
-                        "${records.size} 条（共 $totalCount 条）。更早的记录请到教务系统网页端查看。",
+                    text = "仅显示最近 ${records.size} 条（共 $totalCount 条），更早记录请到网页端查看。",
                     style = MaterialTheme.typography.bodySmall,
                     color = SemanticWarning,
                     lineHeight = 18.sp,
@@ -689,7 +682,7 @@ private fun KaojiExpiredSection(
 ) {
     InsetGroupedSection(
         header = "本学期过期项目",
-        footer = "已过报名时间的项目，仅供参考；能否补报以教务系统网页端为准。"
+        footer = "能否补报以教务系统为准。"
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
@@ -712,12 +705,6 @@ private fun KaojiExpiredSection(
                     )
                 }
                 projects == null -> {
-                    Text(
-                        text = "这里列出本学期已经截止报名的项目。需要时再查，不占用进入页面的时间。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp,
-                    )
                     SystemSecondaryButton(
                         text = "查看本学期过期项目",
                         onClick = onLoad,

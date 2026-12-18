@@ -306,7 +306,7 @@ fun EmptyRoomScreen(
 
     GlassPageScaffold(
         title = "空闲教室",
-        subtitle = "按周次 / 星期 / 节次查询",
+        subtitle = null,
         onBack = onBack,
         collapseFraction = headerCollapse,
     ) { padding ->
@@ -315,7 +315,7 @@ fun EmptyRoomScreen(
 
             needLogin -> SystemEmptyState(
                 title = "需要登录教务",
-                message = "空闲教室查询使用教务系统的登录状态，请先在「我的」里登录教务账号后重试。",
+                message = "请先在「我的」登录教务账号。",
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
 
@@ -821,9 +821,9 @@ private fun ResultCard(
         when {
             error.isNotBlank() -> HintText(error)
 
-            !hasQueried -> HintText("选好校区与时间后点「查询空闲教室」。")
+            !hasQueried -> Unit
 
-            rooms.isEmpty() -> HintText("这段时间没有符合条件的空教室。可以换周次、星期或节次再试。")
+            rooms.isEmpty() -> HintText("没有符合条件的空教室。")
 
             else -> {
                 // 分块渲染：外层是 verticalScroll，不能换 LazyColumn（同轴嵌套会崩），

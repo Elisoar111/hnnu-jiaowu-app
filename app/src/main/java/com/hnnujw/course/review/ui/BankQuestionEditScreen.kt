@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.hnnujw.course.review.BankManageLogic
 import com.hnnujw.course.review.ReviewDatabase
 import com.hnnujw.course.review.ReviewQuestion
+import com.hnnujw.course.review.typeShortLabel
 import com.hnnujw.course.ui.system.GlassLoadingState
 import com.hnnujw.course.ui.system.GlassPageScaffold
 import com.hnnujw.course.ui.system.GlassTextField
@@ -117,7 +118,7 @@ fun BankQuestionEditScreen(
             ) {
                 Card {
                     Text(
-                        text = "这个题库还没有题目。回到首页导入 JSON 题库即可批量加题。",
+                        text = "这个题库还没有题目。",
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -257,7 +258,7 @@ fun BankQuestionEditScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "${q.chapter} · ${if (q.isMulti) "多选" else "单选"} · 答案 ${q.answer}",
+                                    text = "${q.chapter} · ${q.typeShortLabel()} · 答案 ${q.answer}",
                                     fontSize = 12.sp,
                                     lineHeight = 17.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

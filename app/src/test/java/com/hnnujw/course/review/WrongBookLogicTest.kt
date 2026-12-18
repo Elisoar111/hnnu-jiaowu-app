@@ -133,6 +133,28 @@ class WrongBookLogicTest {
         assertEquals(listOf("a", "b", "c"), filterWrongEntries(list, WrongStatusFilter.All).map { it.question.id })
     }
 
+    @Test
+    fun `筛选计数与筛选结果一致`() {
+        val list = listOf(
+            entry("a", wrongCount = 1),
+            entry("b", wrongCount = 4),
+            entry("c", mastered = true, streak = 3)
+        )
+        val counts = wrongFilterCounts(list)
+        WrongStatusFilter.entries.forEach { filter ->
+            assertEquals(
+                "$filter 的计数应与实际筛选结果一致",
+                filterWrongEntries(list, filter).size,
+                counts[filter]
+            )
+        }
+        assertEquals(2, counts[WrongStatusFilter.Active])
+        assertEquals(1, counts[WrongStatusFilter.Reviewing])
+        assertEquals(1, counts[WrongStatusFilter.NotMastered])
+        assertEquals(1, counts[WrongStatusFilter.Mastered])
+        assertEquals(3, counts[WrongStatusFilter.All])
+    }
+
     // ── 排序 ─────────────────────────────────────────────────────────
 
     @Test

@@ -99,6 +99,7 @@ private fun AccuracyPill(percent: Int) {
 @Composable
 internal fun PracticeNavigationBar(
     memorize: Boolean,
+    examMode: Boolean,
     isLast: Boolean,
     canGoBack: Boolean,
     needsConfirmation: Boolean,
@@ -127,55 +128,60 @@ internal fun PracticeNavigationBar(
             height = ConfirmButtonHeight,
             modifier = Modifier.weight(1f)
         )
-        // 中段 = 这一屏唯一的「当前动作」。
-        //
-        // 🔴 已经判过分的时候，这里原先放的是「交卷」—— 结果是答完任意一题之后，
-        // 屏幕上最亮的那颗按钮就变成了「结束这一轮」，而真正想点的「下一题」是右边
-        // 那颗次级玻璃按钮。主次整个反了（2026-12 实机复查时发现的）。
-        // 现在中段只留两种：没判分时「确认答案」；判过分时「交卷」降成中性玻璃，
-        // 把主按钮让给「下一题」。
-        if (needsConfirmation) {
-            ConfirmButton(
-                text = "确认答案",
-                enabled = canConfirm,
-                onClick = onConfirm,
-                modifier = Modifier.weight(1.25f)
-            )
-        } else if (!memorize && !isLast) {
-            SecondaryAction(
-                text = "交卷",
-                enabled = true,
-                onClick = onSubmit,
-                height = ConfirmButtonHeight,
-                modifier = Modifier.weight(0.9f)
-            )
-        }
-        // 右侧 = 翻页，或最后一题的收尾（背题模式叫「完成」：它不判分，
-        // 对着一个没有分数的会话说「交卷」是假话）。
-        if (isLast) {
-            ConfirmButton(
-                text = if (memorize) "完成" else "交卷",
-                enabled = true,
-                onClick = if (memorize) onFinish else onSubmit,
-                modifier = Modifier.weight(if (needsConfirmation) 1f else 1.5f)
-            )
-        } else if (needsConfirmation) {
-            // 还没判分：「下一题」是次级（跳过这题），主按钮在中间那颗。
-            SecondaryAction(
-                text = "下一题",
-                enabled = true,
-                onClick = onNext,
-                height = ConfirmButtonHeight,
-                modifier = Modifier.weight(1f)
-            )
+        // 中段只放当前题的主动作：考试是非末题「下一题」，非考试是未判分时
+        // 「确认答案」。非末题不再塞「交卷」，避免把结束整轮练习做得比继续刷题更醒目。
+        if (examMode) {
+            if (isLast) {
+                ConfirmButton(
+                    text = "交卷",
+                    enabled = true,
+                    onClick = onSubmit,
+                    modifier = Modifier.weight(1.5f)
+                )
+            } else {
+                ConfirmButton(
+                    text = "下一题",
+                    enabled = true,
+                    onClick = onNext,
+                    modifier = Modifier.weight(1.5f)
+                )
+            }
         } else {
-            // 判过分：「下一题」是这一屏真正要点的东西。
-            ConfirmButton(
-                text = "下一题",
-                enabled = true,
-                onClick = onNext,
-                modifier = Modifier.weight(1.25f)
-            )
+            if (needsConfirmation) {
+                ConfirmButton(
+                    text = "确认答案",
+                    enabled = canConfirm,
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1.25f)
+                )
+            }
+            // 右侧 = 翻页，或最后一题的收尾（背题模式叫「完成」：它不判分，
+            // 对着一个没有分数的会话说「交卷」是假话）。
+            if (isLast) {
+                ConfirmButton(
+                    text = if (memorize) "完成" else "交卷",
+                    enabled = true,
+                    onClick = if (memorize) onFinish else onSubmit,
+                    modifier = Modifier.weight(if (needsConfirmation) 1f else 1.5f)
+                )
+            } else if (needsConfirmation) {
+                // 还没判分：「下一题」是次级（跳过这题），主按钮在中间那颗。
+                SecondaryAction(
+                    text = "下一题",
+                    enabled = true,
+                    onClick = onNext,
+                    height = ConfirmButtonHeight,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                // 判过分：「下一题」是这一屏真正要点的东西。
+                ConfirmButton(
+                    text = "下一题",
+                    enabled = true,
+                    onClick = onNext,
+                    modifier = Modifier.weight(1.25f)
+                )
+            }
         }
     }
 }

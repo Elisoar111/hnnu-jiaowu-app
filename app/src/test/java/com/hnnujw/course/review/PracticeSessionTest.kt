@@ -223,6 +223,23 @@ class PracticeSessionTest {
     }
 
     @Test
+    fun `限时考试未作答计错且正确率按总题数计算`() {
+        val qs = listOf(q("1"), q("2", answer = "B"), q("3"))
+        val s = PracticeSession(qs, timing = ExamTiming(1800))
+        s.select(qs[0], "A")
+        s.judgePending()
+
+        val r = s.result()
+        assertEquals(3, r.total)
+        assertEquals(1, r.correct)
+        assertEquals(2, r.wrong)
+        assertEquals(2, r.unjudged)
+        assertTrue(r.unansweredAsWrong)
+        assertEquals(1f / 3f, r.accuracy, 0.0001f)
+        assertEquals(listOf(qs[1], qs[2]), s.unansweredQuestions())
+    }
+
+    @Test
     fun `补判是幂等的_第二次返回空且不重复计数`() {
         val qs = listOf(q("1"))
         val s = PracticeSession(qs)

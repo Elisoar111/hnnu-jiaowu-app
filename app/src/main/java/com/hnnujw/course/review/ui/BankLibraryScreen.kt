@@ -247,8 +247,7 @@ fun BankLibraryScreen(
             if (pendingSpecs.isEmpty() && shelved.isEmpty()) {
                 item {
                     EmptyHint(
-                        "仓库是空的 —— 所有题库都取出来了。" +
-                            "想让它回到这里，在首页「我的题库」里点「移出」即可（不会丢数据）。"
+                        "仓库暂无题库，可在「我的题库」点「移出」放回。"
                     )
                 }
             }
@@ -302,14 +301,6 @@ fun BankLibraryScreen(
             }
             item {
                 Card(entranceGroup = 1) {
-                    Text(
-                        text = "从手机里选一个 JSON 题库文件导进来（也支持 Excel / CSV，见下）。" +
-                            "导入后会自动出现在「我的题库」里，可以直接开始练习。",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
                     SecondaryAction(
                         text = "选择文件导入",
                         enabled = !importing && !busy,
@@ -337,8 +328,7 @@ fun BankLibraryScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "表格第一行写表头，至少要有「题干」和「答案」两列；" +
-                            "可选「选项」「章节」「解析」「题型」。选项写成一列用 | 分隔，或分成 A/B/C/D 四列都可以。",
+                        text = "表头至少包含「题干」「答案」；可选「选项」「章节」「解析」「题型」，选项可用 | 分隔或分列填写。",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -362,7 +352,7 @@ fun BankLibraryScreen(
                 item { GlassLoadingState(text = "正在读取题库…") }
             } else if (banks.isEmpty()) {
                 item {
-                    EmptyHint("还没有任何题库。可以从上面「取出」一个内置库，或导入一个 JSON 题库。")
+                    EmptyHint("还没有题库。")
                 }
             } else {
                 items(banks, key = { "bank:${it.id}" }) { bank ->

@@ -42,26 +42,14 @@ class AiEndpointTest {
     }
 
     @Test
-    fun `modelsUrl 拼在 baseUrl 后`() {
-        assertEquals("https://api.deepseek.com/models", AiEndpoint.modelsUrl())
-        assertEquals("https://api.deepseek.com/models", AiEndpoint.modelsUrl("https://api.deepseek.com/"))
-    }
-
-    @Test
     fun `端点形参可注入以便单测指向本地服务器`() {
-        // MockWebServer 只监听 127.0.0.1，所以这两个函数的 baseUrl 形参必须真的生效。
+        // MockWebServer 只监听 127.0.0.1，所以 baseUrl 形参必须真的生效。
         assertEquals("http://127.0.0.1:8080/chat/completions", AiEndpoint.chatUrl("http://127.0.0.1:8080"))
-        assertEquals("http://127.0.0.1:8080/models", AiEndpoint.modelsUrl("http://127.0.0.1:8080/"))
     }
 
     @Test
-    fun `模型清单非空 无重复 且含默认模型`() {
-        assertTrue(AiEndpoint.MODELS.isNotEmpty())
-        assertEquals(AiEndpoint.MODELS.size, AiEndpoint.MODELS.toSet().size)
-        assertTrue(AiEndpoint.DEFAULT_MODEL in AiEndpoint.MODELS)
-        // 官方文档 2026-10 给出的两个取值，缺一个说明清单过期了。
-        assertTrue("deepseek-flash" in AiEndpoint.MODELS)
-        assertTrue("deepseek-v4-pro" in AiEndpoint.MODELS)
+    fun `模型固定为 deepseek-flash`() {
+        assertEquals("deepseek-flash", AiEndpoint.DEFAULT_MODEL)
     }
 
     @Test

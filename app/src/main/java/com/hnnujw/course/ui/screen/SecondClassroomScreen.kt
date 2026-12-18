@@ -181,7 +181,7 @@ fun SecondClassTranscriptScreen(
             when {
                 !ui.available -> SystemEmptyState(
                     title = "该校暂未接入第二课堂",
-                    message = "当前学校的第二课堂成绩单系统还没有在应用里配置。",
+            message = "当前学校暂未接入。",
                     icon = Icons.Outlined.School
                 )
 
@@ -261,7 +261,7 @@ fun SecondClassTranscriptScreen(
 private fun BindPrompt(ui: SecondClassroomUi, onBind: () -> Unit) {
     SystemEmptyState(
         title = "还没绑定第二课堂",
-        message = "用教务系统的学号登录一次第二课堂成绩单系统，就能在这里看到各模块积分、总学分和排行榜。",
+            message = "使用教务学号登录后即可查看成绩单。",
         icon = Icons.Outlined.EmojiEvents,
         action = {
             SystemPrimaryButton(
@@ -371,7 +371,7 @@ private fun ProfileHeader(
             }
             if (extraScore != null) {
                 Text(
-                    text = "综测附加分＝各模块积分加权求和，单项封顶 ${formatNumber(SecondClassExtraScore.CAP)} 分",
+                text = "按模块积分加权计算，单项封顶 ${formatNumber(SecondClassExtraScore.CAP)} 分",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                 )
@@ -391,10 +391,10 @@ private fun ModulesSection(
     InsetGroupedSection(
         modifier = modifier,
         header = "各模块积分状况",
-        footer = if (modules.isEmpty()) null else "进度按学校要求的最低值计算；未设下限的模块只显示积分。"
+                footer = if (modules.isEmpty()) null else "进度按学校最低要求计算。"
     ) {
         if (modules.isEmpty()) {
-            SectionPlaceholder("学校还没有为你配置分类模块，或本学期的活动尚未开始记录。")
+                    SectionPlaceholder("暂无模块数据。")
             return@InsetGroupedSection
         }
         modules.forEachIndexed { index, module ->
@@ -514,7 +514,7 @@ private fun RankSection(
         if (ui.level == SecondClassRankLevel.Classmates) {
             if (!ui.showClassRank) {
                 // 用户关掉了同学名单，只剩"我的排名"
-                InsetGroupedSection(footer = "可用上方「显示班级同学排名」开关重新打开") {
+            InsetGroupedSection(footer = "可在上方重新开启。") {
                     SectionPlaceholder("班级同学排名已隐藏。")
                 }
             } else {

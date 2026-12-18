@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * 后台版本巡检：由 [UpdateCheckScheduler] 的闹钟唤起来，发现新版本就发系统通知。
  *
- * 这条链路**不依赖登录态**（查的是 Gitee 公开 Release 接口），所以不去碰
+ * 这条链路**不依赖登录态**（查的是 Gitee / GitHub 公开 Release 接口），所以不去碰
  * `UserManager`，也不需要 `init` —— 后台入口里少一个可能的初始化坑。
  *
  * Manifest 里还给它挂了 BOOT_COMPLETED / MY_PACKAGE_REPLACED / TIME_SET /
@@ -56,7 +56,7 @@ class UpdateCheckReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "UpdateCheck"
 
-        /** 留出余量：Gitee 接口正常在 1～2 秒内返回。 */
+        /** 留出余量：两端接口正常在 1～2 秒内返回。 */
         private const val REQUEST_TIMEOUT_MS = 9_000L
     }
 }

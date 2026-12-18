@@ -1340,13 +1340,6 @@ fun MakeUpCourseDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
-                Text(
-                    text = if (targetDate != null) "先定补到哪一格（$targetDate）· 再选要补哪一周哪一天的课"
-                    else "先定补到第几周哪一天，再选要补哪一周哪一天的课，整天的课一起搬过来",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
             }
         },
         confirmButton = {
@@ -1455,10 +1448,10 @@ fun MakeUpCourseDialog(
                 )
                 Text(
                     text = when {
-                        isSameSlot -> "第 $week 周 · $sourceLabel 就是要补到的那一格，换一天或换一周"
+                        isSameSlot -> "来源与目标相同"
                         affected > 0 ->
                             "第 $week 周 · $sourceLabel 的 $affected 门课 → 第 $targetWeek 周$targetDayName"
-                        else -> "第 $week 周 · $sourceLabel 没有课，换一天或换一周试试"
+                        else -> "该周这天没有课"
                     },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -1730,7 +1723,7 @@ fun ScheduleGrid(
                         ) {
                             SystemEmptyState(
                                 title = "本周暂无课程",
-                                message = "可以切换周次、学期，或在设置中管理自定义课程。",
+            message = "切换周次或学期查看。",
                                 modifier = Modifier.padding(24.dp)
                             )
                         }

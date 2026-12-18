@@ -108,6 +108,17 @@ class PracticeLaunchTest {
     }
 
     @Test
+    fun `模拟考试标题优先显示考试与总题数`() {
+        val launch = PracticeLaunch(
+            bankId = "b1",
+            chapters = listOf("单项选择题"),
+            durationSeconds = 1800,
+            examQuotas = listOf(ExamQuota("单项选择题", 12), ExamQuota("填空题", 8))
+        )
+        assertEquals("考试 · 20 题", launch.title())
+    }
+
+    @Test
     fun `空章节退回到模式标签`() {
         // 空集合（没选章节）与"只选了一个空白名"都不该把标题弄成空串。
         assertEquals(ReviewMode.SEQUENTIAL.label, PracticeLaunch(bankId = "b1").title())

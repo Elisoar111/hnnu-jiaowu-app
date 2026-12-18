@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -35,7 +36,8 @@ fun GlassFilterChip(
     label: String,
     selected: Boolean,
     onClick: (() -> Unit)? = null,
-    compact: Boolean = false
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val optics = rememberInteractiveOptics()
     val accessibility = rememberGlassAccessibilityMode()
@@ -44,7 +46,7 @@ fun GlassFilterChip(
     val textColor = if (selected) NeuPrimary else MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .glassChip(
                 shape = shape,
                 rimIntensity = if (selected) 1.25f else 1f,
@@ -71,7 +73,8 @@ fun GlassFilterChip(
                     Modifier
                 }
             )
-            .then(if (interactive) optics.gestureModifier else Modifier)
+            .then(if (interactive) optics.gestureModifier else Modifier),
+        contentAlignment = Alignment.CenterStart
     ) {
         Text(
             text = label,

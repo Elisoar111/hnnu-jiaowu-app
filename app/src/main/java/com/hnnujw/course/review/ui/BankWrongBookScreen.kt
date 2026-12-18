@@ -2,7 +2,10 @@ package com.hnnujw.course.review.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,8 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,10 +27,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hnnujw.course.review.ALL_CHAPTERS_LABEL
@@ -34,19 +41,19 @@ import com.hnnujw.course.review.WrongSort
 import com.hnnujw.course.review.WrongStatus
 import com.hnnujw.course.review.WrongStatusFilter
 import com.hnnujw.course.review.dueLabel
-import com.hnnujw.course.review.ReviewQuestion
 import com.hnnujw.course.review.filterWrongByChapter
 import com.hnnujw.course.review.filterWrongEntries
 import com.hnnujw.course.review.sortWrongEntries
 import com.hnnujw.course.review.toggleChapterSelection
+import com.hnnujw.course.review.typeLabel
 import com.hnnujw.course.review.wrongChapterCounts
 import com.hnnujw.course.review.summarizeWrongBook
 import com.hnnujw.course.ui.screen.GlassFilterChip
 import com.hnnujw.course.ui.system.GlassLoadingState
 import com.hnnujw.course.ui.system.GlassPageScaffold
 import com.hnnujw.course.ui.system.GlassSubpage
-import com.hnnujw.course.ui.system.GlassStatChip
 import com.hnnujw.course.ui.system.GlassToaster
+import com.hnnujw.course.review.wrongFilterCounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -77,6 +84,7 @@ fun BankWrongBookScreen(
     var loaded by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(WrongStatusFilter.Active) }
     var sort by remember { mutableStateOf(WrongSort.LastWrong) }
+    var filtersExpanded by remember { mutableStateOf(false) }
     // 章节筛选：空集 = 全部章节（与题库详情页的章节多选同一套语义）。
     var chapterFilter by remember { mutableStateOf<Set<String>>(emptySet()) }
     // 点开的错题（null = 没打开）。看原题要能看到选项与解析，只列"正确答案"是不够的。
@@ -113,10 +121,10 @@ fun BankWrongBookScreen(
     val visible = remember(inScope, filter, sort) {
         sortWrongEntries(filterWrongEntries(inScope, filter), sort)
     }
-    // 🔴 开练数量按**章节范围**算，不跟状态芯片走：用户把筛选切到「已掌握」只是为了
-    // 看看有哪些题掌握了，这时开练按钮不该跟着变成 0 —— 他要练的是这个范围里
-    // 还没掌握的那些题。
-    val activeInScope = remember(inScope) { inScope.count { it.status != WrongStatus.Mastered } }
+    val scopeSummary = remember(inScope, now) { summarizeWrongBook(inScope, now) }
+    val heroSummary = if (validChapters.isEmpty()) summary else scopeSummary
+    val filterCounts = remember(inScope) { wrongFilterCounts(inScope) }
+    val activeInScope = scopeSummary.active
 
     GlassPageScaffold(
         title = "错题本",
@@ -138,82 +146,94 @@ fun BankWrongBookScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // —— ① 汇总
+            // —— ① 汇总与主操作
             item {
                 Card {
-                    Text(
-                        text = bankName.ifBlank { if (bankId == null) "全部题库" else "本题库" },
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassStatChip(
-                            value = "${summary.total}",
-                            label = "在册错题",
-                            modifier = Modifier.weight(1f)
-                        )
-                        GlassStatChip(
-                            value = "${summary.active}",
-                            label = "待复习",
-                            valueColor = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassStatChip(
-                            value = "${summary.due}",
-                            label = "今日到期",
-                            modifier = Modifier.weight(1f)
-                        )
-                        GlassStatChip(
-                            value = "${summary.mastered}",
-                            label = "已掌握",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    // 导出：把当前筛选/排序后的这一份写成纯文本，走系统分享。
-                    // 导出的是**用户看得见的那一批**（`visible`），不是整个错题本 ——
-                    // "筛到未掌握再点导出"是最自然的用法。
-                    SecondaryAction(
-                        text = "导出当前列表（${visible.size} 题）",
-                        enabled = visible.isNotEmpty(),
-                        onClick = { exportWrongBook(context, bankName.ifBlank { if (bankId == null) "全部题库" else "本题库" }, visible, now) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            // —— ② 开练（只针对未掌握的错题；按当前章节筛选缩小范围）
-            item {
-                ConfirmButton(
-                    text = if (validChapters.isEmpty()) "练习待复习错题（$activeInScope）"
-                    else "练习这部分待复习错题（$activeInScope）",
-                    enabled = activeInScope > 0,
-                    onClick = {
-                        onStartPractice(
-                            PracticeLaunch(
-                                bankId = bankId,
-                                // 空集 = 不按章节过滤；非空时只练这几章。
-                                chapters = validChapters.toList(),
-                                onlyWrong = true
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (validChapters.isEmpty()) "待复习" else "已选 ${validChapters.size} 章 · 待复习",
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = "${heroSummary.active}",
+                                    fontSize = 34.sp,
+                                    lineHeight = 38.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "题",
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                            }
+                            Text(
+                                text = "今日到期 ${heroSummary.due} · 已掌握 ${heroSummary.mastered} · 共 ${heroSummary.total} 题",
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        // 导出不是高频主操作，收成右上角的小按钮，把首屏留给复习。
+                        SecondaryAction(
+                            text = "导出 ${visible.size}",
+                            enabled = visible.isNotEmpty(),
+                            onClick = {
+                                exportWrongBook(
+                                    context,
+                                    bankName.ifBlank { if (bankId == null) "全部题库" else "本题库" },
+                                    visible,
+                                    now
+                                )
+                            },
+                            height = 38.dp
                         )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (activeInScope == 0) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (entries.isEmpty()) "还没有错题。" else "当前范围内没有待复习的错题，换个章节或筛选看看。",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ConfirmButton(
+                            text = "开始复习",
+                            enabled = activeInScope > 0,
+                            onClick = {
+                                onStartPractice(
+                                    PracticeLaunch(
+                                        bankId = bankId,
+                                        chapters = validChapters.toList(),
+                                        onlyWrong = true
+                                    )
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SecondaryAction(
+                            text = "今日到期 ${heroSummary.due}",
+                            enabled = heroSummary.due > 0,
+                            onClick = {
+                                onStartPractice(
+                                    PracticeLaunch(
+                                        bankId = bankId,
+                                        chapters = validChapters.toList(),
+                                        dueOnly = true
+                                    )
+                                )
+                            },
+                            height = ConfirmButtonHeight,
+                            modifier = Modifier.weight(0.58f)
+                        )
+                    }
                 }
             }
 
@@ -221,8 +241,15 @@ fun BankWrongBookScreen(
                 item {
                     Card {
                         Text(
-                            text = (if (bankId == null) "还没有任何错题。答错一道题后它会自动进入这里，" else "这个题库还没有错题。答错一道题后它会自动进入这里，") +
-                                "按「复习中 → 未掌握 → 已掌握」三态推进。",
+                            text = "还没有错题",
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "答错的题会自动收录在这里。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -232,83 +259,118 @@ fun BankWrongBookScreen(
                 return@LazyColumn
             }
 
-            // —— ③ 章节（只在真的跨多个章节时才出现：单章题库摆一排芯片是噪声）
-            if (chapters.size > 1) {
-                item {
-                    SectionLabel("章节")
-                    Spacer(Modifier.height(8.dp))
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+            // —— ② 筛选与排序：状态常驻一行，章节和排序按需展开
+            item {
+                Card {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // 「全部章节」是一个"清空选择"的快捷项，不是普通章节。
-                        GlassFilterChip(
-                            label = "${ALL_CHAPTERS_LABEL}（${entries.size}）",
-                            selected = validChapters.isEmpty(),
-                            onClick = { chapterFilter = emptySet() }
-                        )
-                        chapters.forEach { (name, count) ->
+                        WrongStatusFilter.entries.forEach { option ->
                             GlassFilterChip(
-                                label = "$name（$count）",
-                                selected = name in validChapters,
-                                onClick = { chapterFilter = toggleChapterSelection(validChapters, name) }
+                                label = "${option.label} ${filterCounts[option] ?: 0}",
+                                selected = option == filter,
+                                compact = true,
+                                onClick = { filter = option }
                             )
                         }
                     }
-                }
-            }
-
-            // —— ④ 筛选
-            item {
-                SectionLabel("筛选")
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WrongStatusFilter.entries.forEach { option ->
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "显示 ${visible.size} 题",
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
                         GlassFilterChip(
-                            label = option.label,
-                            selected = option == filter,
-                            onClick = { filter = option }
+                            label = buildString {
+                                append("排序 · ${sort.label}")
+                                if (validChapters.isNotEmpty()) append(" · ${validChapters.size} 章")
+                            },
+                            selected = filtersExpanded,
+                            compact = true,
+                            onClick = { filtersExpanded = !filtersExpanded }
                         )
                     }
-                }
-            }
 
-            // —— ④ 排序
-            item {
-                SectionLabel("排序")
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WrongSort.entries.forEach { option ->
-                        GlassFilterChip(
-                            label = option.label,
-                            selected = option == sort,
-                            onClick = { sort = option }
-                        )
+                    if (filtersExpanded) {
+                        Spacer(Modifier.height(10.dp))
+                        if (chapters.size > 1) {
+                            SectionLabel("章节")
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                GlassFilterChip(
+                                    label = "${ALL_CHAPTERS_LABEL}（${entries.size}）",
+                                    selected = validChapters.isEmpty(),
+                                    onClick = { chapterFilter = emptySet() }
+                                )
+                                chapters.forEach { (name, count) ->
+                                    GlassFilterChip(
+                                        label = "$name（$count）",
+                                        selected = name in validChapters,
+                                        onClick = { chapterFilter = toggleChapterSelection(validChapters, name) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        SectionLabel("排序")
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            WrongSort.entries.forEach { option ->
+                                GlassFilterChip(
+                                    label = option.label,
+                                    selected = option == sort,
+                                    onClick = { sort = option }
+                                )
+                            }
+                        }
                     }
                 }
-            }
-
-            item {
-                SectionLabel("共 ${visible.size} 题")
             }
 
             if (visible.isEmpty()) {
                 item {
                     Card {
                         Text(
-                            text = "当前筛选下没有题目。换个筛选条件看看。",
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
+                            text = "当前条件下没有错题",
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "可以换一个状态或章节继续查看。",
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        SecondaryAction(
+                            text = "恢复待复习",
+                            onClick = {
+                                filter = WrongStatusFilter.Active
+                                chapterFilter = emptySet()
+                                sort = WrongSort.LastWrong
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -339,9 +401,9 @@ fun BankWrongBookScreen(
                         onStartPractice(
                             PracticeLaunch(
                                 bankId = open.question.bankId,
-                                // 只练这道题所在的章节；章节为空时不加过滤。
-                                chapters = listOfNotNull(open.question.chapter.takeIf { it.isNotBlank() }),
-                                onlyWrong = true
+                                questionIds = listOf(open.question.id),
+                                // 已掌握的题不在 onlyWrong 集合里，但这里仍允许重练它。
+                                onlyWrong = open.status != WrongStatus.Mastered
                             )
                         )
                     }
@@ -365,9 +427,11 @@ private fun WrongEntryRow(entry: ReviewDatabase.WrongBookEntry, now: Long, onCli
             fontSize = 15.sp,
             lineHeight = 22.sp,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(9.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -381,22 +445,29 @@ private fun WrongEntryRow(entry: ReviewDatabase.WrongBookEntry, now: Long, onCli
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (question.chapter.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(9.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = question.chapter,
+                text = question.chapter.ifBlank { question.typeLabel() },
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "答案 ${question.answer}",
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "正确答案 ${question.answer}",
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }
 
@@ -509,7 +580,7 @@ private fun WrongQuestionViewer(
 
             item {
                 ConfirmButton(
-                    text = "练习这一章错题",
+                    text = "重练这道题",
                     enabled = true,
                     onClick = onPracticeThis,
                     modifier = Modifier.fillMaxWidth()
@@ -519,7 +590,7 @@ private fun WrongQuestionViewer(
     }
 }
 
-/** 掌握状态的小标签。已掌握用主色、未掌握用错误色、复习中用弱化色。 */
+/** 掌握状态的胶囊标签。已掌握用主色、未掌握用错误色、复习中用弱化色。 */
 @Composable
 private fun StatusTag(status: WrongStatus) {
     val scheme = MaterialTheme.colorScheme
@@ -533,7 +604,11 @@ private fun StatusTag(status: WrongStatus) {
         fontSize = 12.sp,
         lineHeight = 17.sp,
         fontWeight = FontWeight.SemiBold,
-        color = color
+        color = color,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     )
 }
 

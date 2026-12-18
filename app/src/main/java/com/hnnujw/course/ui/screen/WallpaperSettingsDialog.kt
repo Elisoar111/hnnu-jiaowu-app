@@ -302,12 +302,6 @@ fun WallpaperSettingsDialog(onDismiss: () -> Unit) {
                         }
                     }
 
-                    Text(
-                        text = "浅色底更接近系统观感；选深色底时界面文字仍按系统深浅色显示，" +
-                            "过深的底色可能影响可读性。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                    )
                 }
 
                 else -> {
@@ -355,12 +349,6 @@ fun WallpaperSettingsDialog(onDismiss: () -> Unit) {
                             )
                         }
 
-                        Text(
-                            text = "模糊为高斯模糊，适当模糊能让前景的玻璃控件折射得更自然；" +
-                                "深色照片会自动切换界面深色外观，也可用蒙版手动微调。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                        )
                     } else {
                         Box(
                             modifier = Modifier
@@ -386,11 +374,6 @@ fun WallpaperSettingsDialog(onDismiss: () -> Unit) {
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(30.dp)
                                 )
-                                Text(
-                                    text = "从相册选择一张图片",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
 
@@ -401,7 +384,7 @@ fun WallpaperSettingsDialog(onDismiss: () -> Unit) {
                         )
 
                         Text(
-                            text = "图片只保存在本机，选中后会自动压缩到屏幕尺寸，不会上传。",
+                            text = "图片仅保存在本机并自动压缩，不会上传。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                         )

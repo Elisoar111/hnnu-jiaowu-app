@@ -28,7 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hnnujw.course.review.AiChatClient
+import com.hnnujw.course.review.AiPrompts
 import com.hnnujw.course.review.AiUsage
 import com.hnnujw.course.review.ReviewQuestion
 import com.hnnujw.course.ui.system.AnimatedIconSpec
@@ -51,20 +51,22 @@ sealed interface AiUiState {
     /** 请求已发出，**一个字都还没回来**。 */
     data object Loading : AiUiState
 
-    /** 正在逐字上屏。[reasoning] 是推理模型的思考过程（DeepSeek-R1 系的 `reasoning_content`）。 */
+    /** 正在逐字上屏。[reasoning] 是深度思考模式的思考过程（`reasoning_content`）。 */
     data class Streaming(val text: String, val reasoning: String = "") : AiUiState
 
     /**
      * 本轮已完成。
      *
-     * 🔴 [reasoning] **必须带到这里**。此前它只在 [Streaming] 里存在，流式一结束
-     * 思考内容就永久消失了（界面上再也点不开）—— 而用户恰恰要求"思考可折叠回看"。
-     * 解析层（`ChatReply`）本来就有这个字段，是 `Result.Success` 与这里把它丢了。
+     * @param notice 结束提示：如“回答达到长度上限，可能不完整”“已停止生成”。
+     * @param recordedInHistory 本轮问答是否已写入 [history]（用于避免重复渲染）。
+     *   主动停止且没有收到任何正文时为 false。
      */
     data class Done(
         val text: String,
         val reasoning: String = "",
-        val usage: AiUsage? = null
+        val usage: AiUsage? = null,
+        val notice: String? = null,
+        val recordedInHistory: Boolean = true
     ) : AiUiState
 
     data class Failed(val reason: String) : AiUiState
@@ -89,7 +91,7 @@ data class AiTurn(val text: String, val isUser: Boolean) {
  * 关掉弹窗后生成继续（悬浮球上的进度环是唯一信号）。
  *
  * 弹窗刻意**不展示题干**：预填的提问文本里已经带了「AI 会看到哪道题」（见输入框
- * 的 [AiChatClient.buildPrefillText]），把题干再贴一遍只是重复。
+ * 的 [AiPrompts.buildPrefillText]），把题干再贴一遍只是重复。
  *
  * @param onOpenSettings 未配置 Key 时点「去配置」的回调（跳 AI 设置页）。
  */
@@ -109,7 +111,10 @@ internal fun AiExplainDialog(
     totalUsage: AiUsage? = null,
     onAsk: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onStop: () -> Unit = {},
+    onRetry: () -> Unit = {},
+    canRetry: Boolean = false
 ) {
     SystemDialog(
         onDismissRequest = onDismiss,
@@ -130,16 +135,21 @@ internal fun AiExplainDialog(
     ) {
         // 🔴 输入框**预填当前题目**（2026-10 用户要求）：打开弹窗就能看到「AI 会看到哪道题」，
         // 光标停在「我想问：」后面等用户补充。key 里带 qid → 换题自动重填。
-        var input by remember(question.id) {
-            mutableStateOf(AiChatClient.buildPrefillText(question, userAnswer))
+        var input by remember(question.compositeKey, userAnswer) {
+            mutableStateOf(AiPrompts.buildPrefillText(question, userAnswer))
         }
         val busy = state is AiUiState.Loading || state is AiUiState.Streaming
-        // 思考折叠块的复位键：每完成一轮 history 就多两条，用它区分"这是第几轮"。
-        // 不用 `remember(question.id)` —— 同一题追问多轮时，上一轮的展开状态会串到下一轮。
+        // 思考折叠块的复位键：每完成一轮 history 就多两条，用它区分“这是第几轮”。
         val turnKey = history.size
         // Done 态下 history 的最后两条就是"本轮提问 + 本轮回答"，与上面 state 渲染的是
         // 同一份内容；不剔掉会把同一段回答在弹窗里显示两遍（真机可见）。
-        val pastTurns = if (state is AiUiState.Done && history.size >= 2) history.dropLast(2) else history
+        val pastTurns = if (
+            state is AiUiState.Done && state.recordedInHistory && history.size >= 2
+        ) {
+            history.dropLast(2)
+        } else {
+            history
+        }
 
         Column(modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
             // —— 答案与历史：独立滚动，输入框固定在底部不被推走
@@ -149,26 +159,36 @@ internal fun AiExplainDialog(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
-                when (state) {
-                    is AiUiState.Idle -> {
-                        if (aiConfigured) {
+                // 先列此前几轮，再渲染当前轮（流式中/已完成的回答）：对话按时间从上往下读，
+                // 新回答靠近底部输入框，追问场景下不用先翻过新答案再找上文。
+                if (pastTurns.isNotEmpty()) {
+                    pastTurns.forEach { turn ->
+                        if (turn.isUser) {
                             Text(
-                                text = "想让 AI 讲讲这道题？也可以在下面追问。",
+                                text = "我：${turn.text}",
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.primary
                             )
                         } else {
+                            MarkdownBody(turn.text)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                when (state) {
+                    is AiUiState.Idle -> {
+                        if (!aiConfigured) {
                             Text(
-                                text = "还没有配置 AI。到「AI 答疑设置」填入 DeepSeek 的 API Key 即可使用，" +
-                                    "题目只在你主动点击时才会发送。",
+                                text = "还没有配置 AI，请先填写 API Key。",
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    is AiUiState.Loading -> InlineSpinner("AI 正在思考…")
+                    is AiUiState.Loading -> InlineSpinner("AI 正在生成…")
                     is AiUiState.Failed -> {
                         Text(
                             text = state.reason,
@@ -178,8 +198,8 @@ internal fun AiExplainDialog(
                         )
                     }
                     is AiUiState.Streaming -> {
-                        // 推理模型的思考过程先于正文到达。流式期间默认**展开**，让用户看到
-                        // "它在动"而不是盯十几秒空白（DeepSeek-R1 系思考可以很长）。
+                        // 深度思考模式下，思考过程先于正文到达；流式期间默认展开，让用户
+                        // 看到它在动，而不是盯着空白等待。
                         ThinkingBlock(
                             reasoning = state.reasoning,
                             streaming = true,
@@ -195,29 +215,20 @@ internal fun AiExplainDialog(
                         ThinkingBlock(
                             reasoning = state.reasoning,
                             streaming = false,
-                            hasAnswer = true,
+                            hasAnswer = state.text.isNotBlank(),
                             turnKey = turnKey
                         )
-                        MarkdownBody(state.text)
-                        UsageFooter(turn = state.usage, total = totalUsage)
-                    }
-                }
-
-                // 有历史时把此前几轮列出来 —— 追问场景下不看上文很难接话。
-                if (pastTurns.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    pastTurns.forEach { turn ->
-                        if (turn.isUser) {
+                        if (state.text.isNotBlank()) MarkdownBody(state.text)
+                        state.notice?.let { notice ->
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "我：${turn.text}",
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                                color = MaterialTheme.colorScheme.primary
+                                text = notice,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        } else {
-                            MarkdownBody(turn.text)
                         }
-                        Spacer(Modifier.height(8.dp))
+                        UsageFooter(turn = state.usage, total = totalUsage)
                     }
                 }
             }
@@ -236,12 +247,20 @@ internal fun AiExplainDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                !busy -> {
+                busy -> {
+                    Spacer(Modifier.height(12.dp))
+                    SecondaryAction(
+                        text = "停止生成",
+                        onClick = onStop,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                else -> {
                     Spacer(Modifier.height(12.dp))
                     GlassTextField(
                         value = input,
                         onValueChange = { input = it },
-                        placeholder = "补充你想问的…",
+                        placeholder = if (state is AiUiState.Done) "继续追问…" else "补充你想问的…",
                         singleLine = false,
                         minHeight = 64.dp,
                         modifier = Modifier.fillMaxWidth()
@@ -249,11 +268,24 @@ internal fun AiExplainDialog(
                     Spacer(Modifier.height(10.dp))
                     SecondaryAction(
                         text = if (state is AiUiState.Done) "继续追问" else "发送给 AI",
+                        enabled = input.isNotBlank(),
                         // 把预填的题干剥掉：模型已经从 buildQuestionPrompt 拿到完整题目了，
                         // 再把题干塞一遍是重复且浪费 token 的。只发用户自己补充的部分。
-                        onClick = { onAsk(AiChatClient.stripPrefill(input, question, userAnswer)) },
+                        onClick = {
+                            val extra = AiPrompts.stripPrefill(input, question, userAnswer)
+                            input = ""
+                            onAsk(extra)
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (state is AiUiState.Failed && canRetry) {
+                        Spacer(Modifier.height(8.dp))
+                        SecondaryAction(
+                            text = "重试上次提问",
+                            onClick = onRetry,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }

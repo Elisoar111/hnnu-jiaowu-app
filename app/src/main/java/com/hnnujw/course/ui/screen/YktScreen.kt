@@ -708,8 +708,7 @@ fun YktScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     HintMarkdown(
-                        "本页仅提供余额与电费查询。充值、缴费需在校园卡官方渠道完成，" +
-                            "**本应用不代收、不处理任何支付**。"
+                        "仅提供余额与电费查询，充值缴费请使用校园卡官方渠道。"
                     )
                 }
             }
@@ -851,8 +850,7 @@ private fun LoginRequiredCard(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = "用学校的学号与统一身份认证密码直接登录一卡通，不需要打开网页。" +
-                "密码只用于这一次登录，不会被保存。",
+            text = "使用统一身份认证登录，密码不会保存。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 19.sp,
@@ -1458,8 +1456,7 @@ private fun ConsumptionCard(
             )
         }
         HintMarkdown(
-            "- 金额与流水来自一卡通账单接口。\n" +
-                "- 本月汇总**只统计所选月份**，明细为全部历史。\n" +
+            "- 本月汇总**只统计所选月份**，明细为全部历史。\n" +
                 "- 退款、导出、标签等操作需在官方页面完成。"
         )
     }
@@ -1630,7 +1627,7 @@ private fun AlertSettingsCard(
     SystemCard {
         SystemSectionHeader(
             title = "余额提醒",
-            subtitle = "电费低于阈值时推送通知，避免欠费断电",
+            subtitle = "低于阈值时推送通知",
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1689,21 +1686,19 @@ private fun AlertSettingsCard(
                 )
             }
             HintMarkdown(
-                "- 默认 20，可设范围：金额 " +
+                "- 可设范围：金额 " +
                     "${YktBalance.formatYuan(YktAlertSettings.MIN_THRESHOLD_YUAN)} ~ " +
                     "${YktBalance.formatYuan(YktAlertSettings.MAX_THRESHOLD_YUAN)} 元；" +
                     "电量 ${YktBalance.formatYuan(YktAlertSettings.MIN_THRESHOLD_KWH)} ~ " +
                     "${YktBalance.formatYuan(YktAlertSettings.MAX_THRESHOLD_KWH)} 度。\n" +
-                    "- 低于阈值就会提醒：每日巡检一次，**不限提醒次数**。\n" +
-                    "- 金额与电量各自独立设置，按费项实际返回的单位自动选用。"
+                    "- 每日检查一次，低于阈值即提醒；按费项单位自动选用。"
             )
             // 度数型费项现在也有提醒了，明确说明用的是哪一套阈值，
             // 免得用户以为刚才改的金额阈值对它生效。
             if (balance != null && balance.unit == ElectricityUnit.KWH) {
                 Spacer(Modifier.height(4.dp))
                 HintMarkdown(
-                    text = "当前电费项目返回的是**电量（度）**，按上面的电量阈值判断；" +
-                        "金额阈值对它不生效。",
+                    text = "当前按电量阈值判断。",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1722,9 +1717,9 @@ private fun AlertSettingsCard(
                     )
                     Text(
                         text = if (batteryExempt) {
-                            "已允许后台运行，提醒可正常送达。"
+                            "已允许后台运行"
                         } else {
-                            "尚未允许后台运行，部分机型会收不到提醒。"
+                            "未允许后台运行，部分机型会收不到提醒"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (batteryExempt) {
@@ -1755,9 +1750,7 @@ private fun AlertSettingsCard(
                 }) { Text("刷新状态") }
             }
             HintMarkdown(
-                "- 为了电费余额能及时提醒，请允许本应用后台运行。\n" +
-                    "- 不同品牌入口名称不同（自启动 / 后台运行管理 / 省电策略等）。\n" +
-                    "- 「电池优化白名单」与「自启动设置」都设好后最可靠。"
+                "建议同时设置电池优化白名单与自启动，确保提醒送达。"
             )
         }
     }

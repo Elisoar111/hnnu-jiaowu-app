@@ -14,32 +14,20 @@ package com.hnnujw.course.review
  *  - `validate` 是为了挡用户手填的坏地址；地址不再由用户填，就没有可挡的东西。
  *  - 环回明文放行（`http://127.0.0.1:…`）当初是给本地推理服务（Ollama / LM Studio）
  *    开的口子，现在生产路径用不到 —— 但**单测仍要它**：MockWebServer 只监听
- *    127.0.0.1。所以 [chatUrl] / [modelsUrl] 保留 `baseUrl` 形参供测试注入，
+ *    127.0.0.1。所以 [chatUrl] 保留 `baseUrl` 形参供测试注入，
  *    生产调用一律走默认值 [BASE_URL]。
  *
- * 常量取自官方文档 <https://api-docs.deepseek.com/zh-cn/>（2026-10 核对）：
- * base_url 为 `https://api.deepseek.com`，model 取值 `deepseek-flash` 与
- * `deepseek-v4-pro`。文档脚注明确：旧名 `deepseek-v4-flash` / `deepseek-chat` 等
- * **对应模型已下线**，请求会被转到 DeepSeek-V4.1-Flash 并按 Flash 计费 ——
- * 因此老配置里的旧模型名必须改写，见 [AiConfigRules.normalizeModel]。
+ * 常量取自官方文档 <https://api-docs.deepseek.com/zh-cn/>（2026-12-18 核对）：
+ * base_url 为 `https://api.deepseek.com`，本应用固定使用 `deepseek-flash`
+ * （指向 DeepSeek-V4.1-Flash-1214），不向用户提供模型切换或模型清单拉取。
  */
 object AiEndpoint {
 
     /** 官方 OpenAI 兼容 base_url。**唯一允许的端点**，用户不可改。 */
     const val BASE_URL = "https://api.deepseek.com"
 
-    /** 默认模型（文档脚注点名推荐用的那个）。 */
+    /** 唯一使用的模型。 */
     const val DEFAULT_MODEL = "deepseek-flash"
-
-    /**
-     * 模型芯片的预置取值。
-     *
-     * 与上一版不同，这里**不再按端点给兜底清单**（那版要区分"给 OpenAI 用户列
-     * deepseek-* 就是假信息"）—— 端点只剩一个，预置即文档原文。
-     * 模型名会变（刚刚就变过一次），所以设置页仍保留「获取可用模型」按用户自己的
-     * Key 拉 `/models` 覆盖这份预置，以及手填入口。
-     */
-    val MODELS: List<String> = listOf("deepseek-flash", "deepseek-v4-pro")
 
     /** 官方文档地址（设置页「查看官方文档」入口）。 */
     const val DOC_URL = "https://api-docs.deepseek.com/zh-cn/"
@@ -54,6 +42,4 @@ object AiEndpoint {
      */
     fun chatUrl(baseUrl: String = BASE_URL): String = "${baseUrl.trimEnd('/')}/chat/completions"
 
-    /** 模型列表端点（OpenAI 兼容 `GET /models`）。同上，`baseUrl` 只为单测。 */
-    fun modelsUrl(baseUrl: String = BASE_URL): String = "${baseUrl.trimEnd('/')}/models"
 }

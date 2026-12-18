@@ -33,6 +33,7 @@ import com.hnnujw.course.review.ReviewQuestion
 import com.hnnujw.course.review.favoriteChapterCounts
 import com.hnnujw.course.review.filterFavoriteByChapter
 import com.hnnujw.course.review.toggleChapterSelection
+import com.hnnujw.course.review.typeShortLabel
 import com.hnnujw.course.ui.screen.GlassFilterChip
 import com.hnnujw.course.ui.system.GlassLoadingState
 import com.hnnujw.course.ui.system.GlassPageScaffold
@@ -165,8 +166,7 @@ fun BankFavoriteScreen(
                 item {
                     Card {
                         Text(
-                            text = "这个题库还没有收藏题。答题页题干右上角的星标就是收藏，" +
-                                "收藏后可以在这里一次性重练。",
+                            text = "还没有收藏题，在答题页点星标即可收藏。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -179,15 +179,6 @@ fun BankFavoriteScreen(
             // 章节筛选：只在真的跨多个章节时才出现（单章题库摆一排芯片是噪声）。
             if (chapters.size > 1) {
                 item {
-                    Text(
-                        text = "按章节查看",
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -211,8 +202,8 @@ fun BankFavoriteScreen(
 
             item {
                 Text(
-                    text = if (validChapters.isEmpty()) "共 ${visible.size} 题（最近收藏在前）"
-                    else "本章共 ${visible.size} 题（最近收藏在前）",
+                    text = if (validChapters.isEmpty()) "共 ${visible.size} 题"
+                    else "本章共 ${visible.size} 题",
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -225,7 +216,7 @@ fun BankFavoriteScreen(
                 item {
                     Card {
                         Text(
-                            text = "当前章节下没有收藏题，换一个章节看看。",
+                            text = "当前章节没有收藏题。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -299,7 +290,7 @@ private fun FavoriteQuestionViewer(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = (if (question.isMulti) "多选" else "单选") + " · 正确答案 ${question.answer}",
+                        text = question.typeShortLabel() + " · 正确答案 ${question.answer}",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         color = scheme.primary
@@ -396,7 +387,7 @@ private fun FavoriteRow(question: ReviewQuestion, onClick: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "${if (question.isMulti) "多选" else "单选"} · 正确答案 ${question.answer}",
+            text = "${question.typeShortLabel()} · 正确答案 ${question.answer}",
             fontSize = 13.sp,
             lineHeight = 18.sp,
             color = MaterialTheme.colorScheme.primary

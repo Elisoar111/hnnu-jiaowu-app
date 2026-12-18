@@ -146,7 +146,7 @@ internal fun AnswerSheetTrigger(
         }
         if (autoNext) {
             Text(
-                text = "多选题不会自动跳；跳过的题在提交时统一判分。",
+                text = "多选题不会自动跳转。",
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -204,7 +204,7 @@ internal fun AnswerSheetPage(
             ) {
                 if (memorize) {
                     Text(
-                        text = "背题模式只看答案、不计分，看完直接返回即可。",
+                        text = "背题模式不计分。",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -243,13 +243,7 @@ internal fun AnswerSheetPage(
                         .padding(bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "点题号跳到那一题",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Spacer(Modifier.weight(1f))
                     AnswerSheetLegend()
                 }
             }
@@ -271,14 +265,23 @@ internal fun AnswerSheetPage(
     }
 }
 
-/** 把当前会话映射成答题卡格子。判分状态与当前题都要现算。 */
-internal fun answerSheetCells(session: PracticeSession, currentIndex: Int = -1): List<AnswerSheetCell> =
+/**
+ * 把当前会话映射成答题卡格子。判分状态与当前题都要现算。
+ *
+ * 考试总结中传 [unansweredAsWrong] = true，把空白题也标成错题，与成绩口径一致。
+ */
+internal fun answerSheetCells(
+    session: PracticeSession,
+    currentIndex: Int = -1,
+    unansweredAsWrong: Boolean = false
+): List<AnswerSheetCell> =
     session.questions.mapIndexed { i, q ->
+        val answered = session.answerOf(q).isNotBlank()
         answerSheetCell(
             index = i,
-            answered = session.answerOf(q).isNotBlank(),
-            judged = session.isJudged(q),
-            correct = session.isCorrect(q),
+            answered = answered || (unansweredAsWrong && !session.isJudged(q)),
+            judged = session.isJudged(q) || unansweredAsWrong,
+            correct = answered && session.isCorrect(q),
             isCurrent = i == currentIndex
         )
     }

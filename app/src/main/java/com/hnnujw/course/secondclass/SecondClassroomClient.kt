@@ -586,6 +586,74 @@ class SecondClassroomClient(
     }
 
     /**
+     * 一条申报记录的完整详情：`GET /project/apply/info_3_0_1?id=`。
+     *
+     * 站点「我的申报」点开某条记录时拉的就是它（`#/MyProjectShow/<id>` 与
+     * `#/modifyProject/<id>` 共用同一个接口）。列表接口只给一行摘要，
+     * 总结报告、审批轨迹、证明材料只在这里 —— 被驳回时那句理由也在 `auditRemark`。
+     */
+    suspend fun applicationDetail(token: String, applicationId: Int): SecondClassApplicationDetail {
+        val data = get("/project/apply/info_3_0_1", JSONObject().put("id", applicationId), token)
+            .optJSONObject("data") ?: throw SecondClassException("没有找到这条申报记录")
+        val project = data.optJSONObject("project")
+        val flow = data.optJSONArray("flowRecordList")
+            ?: project?.optJSONArray("flowRecordList")
+        return SecondClassApplicationDetail(
+            id = data.opt("id").asInt().takeIf { it > 0 } ?: applicationId,
+            status = data.opt("status").asInt(),
+            projectName = data.text("projectName").ifBlank { project?.text("name").orEmpty() },
+            optionName = data.text("optionName"),
+            classifyName = data.text("classifyName"),
+            limitTypeName = data.optJSONObject("projectLimitType")?.text("name").orEmpty(),
+            hours = data.optDouble("hours", 0.0),
+            defaultHours = data.optDouble("defaultHours", 0.0),
+            report = data.text("report"),
+            auditRemark = data.text("auditRemark"),
+            startTime = data.opt("startTime").asLong(),
+            endTime = data.opt("endTime").asLong(),
+            createTime = data.opt("ctime").asLong(),
+            relateActivityName = data.text("relateActivityName"),
+            joinNumber = data.opt("joinNumber").asInt().takeIf { it > 0 } ?: 1,
+            materials = data.optJSONArray("attachment").mapObjects { it.toDeclareMaterial() },
+            flow = flow.mapObjects { item ->
+                SecondClassAuditRecord(
+                    time = item.opt("ltime").asLong(),
+                    auditUser = item.text("auditUser"),
+                    status = item.opt("auditStatus").asInt(),
+                    remark = item.text("auditRemark"),
+                )
+            },
+        )
+    }
+
+    /** 申报附件（`attachment[]`）→ 与提交载荷同构的 [SecondClassDeclareMaterial]。 */
+    private fun JSONObject.toDeclareMaterial(): SecondClassDeclareMaterial = SecondClassDeclareMaterial(
+        url = text("url"),
+        name = text("name"),
+        size = opt("size").asLong(),
+        type = opt("type").asInt().takeIf { it > 0 } ?: 1,
+    )
+
+    /** 撤销申请：`POST /project/apply/repeal` `{id}`（站点只在「待审核」时给入口）。 */
+    suspend fun repealApplication(token: String, applicationId: Int) {
+        post("/project/apply/repeal", JSONObject().put("id", applicationId), token)
+    }
+
+    /** 删除申请记录：`POST /project/apply/delete` `{id}`（已撤销 / 被驳回才有入口）。 */
+    suspend fun deleteApplication(token: String, applicationId: Int) {
+        post("/project/apply/delete", JSONObject().put("id", applicationId), token)
+    }
+
+    /**
+     * 本学期开始时间：`GET /dict/term/startTime` → `data.startDate`（毫秒）。
+     *
+     * 站点填报页用它拦住「项目开始日期早于学期开始」的提交；取不到返回 0（不拦）。
+     */
+    suspend fun termStart(token: String): Long =
+        get("/dict/term/startTime", JSONObject(), token)
+            .optJSONObject("data")?.opt("startDate").asLong() ?: 0L
+
+    /**
      * 申报项目分类：`GET /dict/project/choice-sort` → `data.filterArray`。
      *
      * 站点申报页的「分类」下拉（classifyId），首项是 `id = 0` 的「全部」，
@@ -674,8 +742,12 @@ class SecondClassroomClient(
                 SecondClassDeclareOption(
                     id = option.opt("id").asInt(),
                     name = option.text("name"),
-                    hours = option.optDouble("optionHours", 0.0),
-                    awardsValid = option.opt("awardsValid").asInt(),
+                    // 详情接口实测字段是 hours（不是列表里那个 optionHours），
+                    // 早期按 optionHours 解析导致所有档位学时都显示 0
+                    hours = option.optDouble("hours", option.optDouble("optionHours", 0.0)),
+                    awardsValid = option.opt("awardsValid").asInt().takeIf { it > 0 } ?: 1,
+                    applyCount = option.opt("applyCount").asInt(),
+                    applyNumber = option.opt("applyNumber").asInt(),
                 )
             },
         )
@@ -791,13 +863,18 @@ class SecondClassroomClient(
         post("/activity/submit/work_3_0_1", body, token)
     }
 
-    /** 关联活动搜索（站点申请页 `GET /activity/search/list?searchName=`）。 */
-    suspend fun searchRelateActivities(token: String, keyword: String): List<SecondClassActivity> {
-        if (keyword.isBlank()) return emptyList()
-        return get("/activity/search/list", JSONObject().put("searchName", keyword), token)
+    /**
+     * 关联活动搜索（站点申请页 `GET /activity/search/list`，参数 `{searchName}`）。
+     *
+     * 实测（2026-12）：`data` 是**精简数组** `[{id, name, startTime, endTime}]`，不是完整活动对象，
+     * 所以这些行只有名字和时间可用（院系、学时、名额等字段都是缺省值）。
+     * `searchName` 为空串时站点返回**最近的活动列表**，正好用做打开对话框时的默认候选，
+     * 因此这里不做空词短路。
+     */
+    suspend fun searchRelateActivities(token: String, keyword: String): List<SecondClassActivity> =
+        get("/activity/search/list", JSONObject().put("searchName", keyword.trim()), token)
             .dataArray()
             .mapItems { it.toActivity() }
-    }
 
     /** 活动通知：`{pageNum, pageSize, activityId}` → `data.list`。 */
     suspend fun activityNotices(

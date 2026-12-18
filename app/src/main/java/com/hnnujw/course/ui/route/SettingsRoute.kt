@@ -231,8 +231,8 @@ fun SettingsRoute(
         launchAvatarPicker()
     }
     
-    // 版本号用于页脚展示与「检查更新」比较。应用内自动更新已移除，
-    // 检查更新按需从 Gitee 拉取最新 Release。
+    // 版本号用于页脚展示与「检查更新」比较。
+    // 检查更新并行查询 Gitee 与 GitHub 的最新 Release。
     val currentVersion = remember { com.hnnujw.course.BuildConfig.VERSION_NAME }
 
     // ── 「我的」页新增功能的状态 ────────────────────────────────────────
@@ -726,12 +726,6 @@ fun SettingsRoute(
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
-                    Text(
-                        text = "点击后使用手机默认浏览器打开",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
                 }
             },
             confirmButton = {
@@ -796,12 +790,6 @@ fun SettingsRoute(
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
-                    Text(
-                        text = "反馈问题、提出建议，或直接发邮件",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
                 }
             },
             confirmButton = {
@@ -837,7 +825,7 @@ fun SettingsRoute(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "提交问题与建议，进度公开可追踪",
+                            text = "提交问题与建议",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -866,7 +854,7 @@ fun SettingsRoute(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "elisoar@qq.com · 建议写清版本号与复现步骤",
+                            text = "elisoar@qq.com",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -917,17 +905,14 @@ fun SettingsRoute(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "开源、免费、无广告的高校教务客户端。" +
-                        "课表、成绩、第二课堂、教务消息一站式完成，" +
-                        "全套液态玻璃界面，折射、色散与跟手形变实时渲染。",
+                    text = "开源、免费、无广告的高校教务客户端。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     lineHeight = 20.sp
                 )
                 AboutSection(title = "隐私与安全") {
                     Text(
-                        text = "密码经系统密钥库加密，仅保存在本机；" +
-                            "不采集、不上传任何使用数据，运行日志已脱敏。",
+                        text = "密码加密保存在本机，不采集、不上报使用数据。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
@@ -1038,7 +1023,7 @@ private fun AccountManagerDialog(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "各系统密码 · 点账号卡切换 · 空槽位登录新账号（最多 3 个）",
+                    text = "点账号卡切换，空槽位登录新账号（最多 3 个）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -1072,8 +1057,7 @@ private fun AccountManagerDialog(
                 }
             )
             Text(
-                text = "密码经系统密钥库加密后仅保存在本机，用于登录状态失效时自动续期；" +
-                    "退出登录不会删除它。删除账号不会释放设备绑定名额。",
+                text = "密码仅加密保存在本机；删除账号不会释放设备绑定名额。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 18.sp

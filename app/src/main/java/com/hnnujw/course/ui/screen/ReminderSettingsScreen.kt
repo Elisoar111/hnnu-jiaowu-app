@@ -179,15 +179,15 @@ fun ReminderSettingsScreen(
 
     val reminderFooter = when {
         !settings.masterEnabled ->
-            "总开关关闭时所有课程提醒都不会响，逐门课程里的开关也一并失效。"
+            "总开关已关闭，所有课程提醒暂停。"
         settings.autoMode != AutoModeKind.Off && !dndGranted ->
-            "上课自动模式选了「${settings.autoMode.label}」，但还没有「勿扰模式权限」，不会生效 —— 请在下方的权限自检里授予。"
+            "「${settings.autoMode.label}」需要勿扰模式权限，请在下方授予。"
         else -> null
     }
 
     GlassPageScaffold(
         title = "课程提醒设置",
-        subtitle = "总开关、提前量与权限自检",
+        subtitle = null,
         onBack = onBack,
         collapseFraction = headerCollapse
     ) { padding ->
@@ -204,7 +204,7 @@ fun ReminderSettingsScreen(
                     icon = Icons.Outlined.NotificationsActive,
                     iconTint = Color(0xFF0A84FF),
                     title = "课程提醒",
-                    subtitle = "总开关；关闭后不再排任何上课提醒",
+                    subtitle = null,
                     trailing = {
                         LiquidSwitch(
                             checked = settings.masterEnabled,
@@ -225,7 +225,7 @@ fun ReminderSettingsScreen(
                     icon = Icons.Outlined.AccessTime,
                     iconTint = Color(0xFFFF9F0A),
                     title = "提前提醒时间",
-                    subtitle = "在每节课开始前多久提醒你",
+                    subtitle = null,
                     trailing = {
                         Text(
                             text = leadMinutesLabel(settings.leadMinutes),
@@ -256,8 +256,7 @@ fun ReminderSettingsScreen(
 
             InsetGroupedSection(
                 header = "错题复习",
-                footer = "每天 20:00 检查一次错题本，有到期的就提醒你。默认关闭 —— " +
-                    "这是额外的一条打扰，需要你主动打开。"
+                footer = "每天 20:00 检查，有到期错题时提醒。"
             ) {
                 InsetGroupedRow(
                     icon = Icons.Outlined.School,
@@ -266,7 +265,7 @@ fun ReminderSettingsScreen(
                     subtitle = if (reviewReminderEnabled) {
                         "已开启 · 每天 20:00 提醒"
                     } else {
-                        "关闭时不发任何复习通知"
+                        "已关闭"
                     },
                     showDivider = false,
                     trailing = {
@@ -292,9 +291,9 @@ fun ReminderSettingsScreen(
             InsetGroupedSection(
                 header = "本学期课程",
                 footer = when {
-                    account.isBlank() -> "登录后可为整学期课程一键开关提醒。"
-                    summary == null -> "还没有本学期课表快照，请先在课表页加载本学期课程，再回来一键设置。"
-                    else -> "一键仅作用于本学期的 ${summary.totalCount} 门课；单门可在课程详情里单独调整。"
+                    account.isBlank() -> "登录后可批量设置。"
+                    summary == null -> "请先在课表页加载本学期课程。"
+                    else -> "作用于本学期 ${summary.totalCount} 门课。"
                 }
             ) {
                 val state = semesterData
@@ -347,16 +346,13 @@ fun ReminderSettingsScreen(
 
             InsetGroupedSection(
                 header = "权限自检",
-                footer = "这些权限系统不允许应用自己打开，需要你手动授予。点任意一行可直接跳到对应设置页；" +
-                    "其中任何一项没开，提醒都可能不准时甚至完全不响。\n\n" +
-                    "开了精确闹钟，提醒就按系统闹钟的方式送达（状态栏和锁屏会出现「下一个闹钟」），到点就是到点；" +
-                    "关掉后只能退化成普通闹钟，被系统或省电策略压住时可能晚十几分钟甚至更久才响。"
+                footer = "部分权限需手动授予；缺少时提醒可能失效或延迟，精确闹钟可减少延迟。"
             ) {
                 InsetGroupedRow(
                     icon = Icons.Outlined.Notifications,
                     iconTint = Color(0xFFFF3B30),
                     title = "通知权限",
-                    subtitle = "没有它，提醒一条都发不出来",
+                    subtitle = "用于发送课程提醒",
                     trailing = { StatusText(on = permissions.notifications, onText = "已开启", offText = "已关闭") },
                     onClick = openPermissionTarget
                 )
@@ -365,7 +361,7 @@ fun ReminderSettingsScreen(
                         icon = Icons.Outlined.Alarm,
                         iconTint = Color(0xFFFF9F0A),
                         title = "精确闹钟权限",
-                        subtitle = "未开启时提醒仍会发，但可能晚到十几分钟甚至更久",
+                        subtitle = "未开启可能延迟",
                         trailing = { StatusText(on = permissions.exactAlarms, onText = "已开启", offText = "已关闭") },
                         onClick = {
                             openSystemSettings(
@@ -379,7 +375,7 @@ fun ReminderSettingsScreen(
                     icon = Icons.Outlined.DoNotDisturb,
                     iconTint = Color(0xFF5E5CE6),
                     title = "勿扰模式权限",
-                    subtitle = "上课自动模式需要它；没有它不会去切勿扰",
+                    subtitle = "自动模式需要",
                     trailing = { StatusText(on = dndGranted, onText = "已授权", offText = "未授权") },
                     onClick = {
                         openSystemSettings(context, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
@@ -389,7 +385,7 @@ fun ReminderSettingsScreen(
                     icon = Icons.Outlined.Autorenew,
                     iconTint = Color(0xFF34C759),
                     title = "后台运行和自启",
-                    subtitle = "部分 ROM 需要在应用详情页里允许自启动与后台运行",
+                    subtitle = "部分系统需手动允许",
                     onClick = {
                         openSystemSettings(
                             context,
@@ -401,7 +397,7 @@ fun ReminderSettingsScreen(
                     icon = Icons.Outlined.BatterySaver,
                     iconTint = Color(0xFF30D158),
                     title = "忽略电池优化",
-                    subtitle = "被省电策略限制时闹钟会被推迟或吞掉",
+                    subtitle = "避免提醒被延迟",
                     trailing = { StatusText(on = batteryExempt, onText = "已加入", offText = "未加入") },
                     showDivider = false,
                     onClick = {
@@ -465,8 +461,7 @@ fun ReminderSettingsScreen(
         }
         SystemConfirmDialog(
             title = "还差一步权限",
-            text = "提醒要靠系统通知和精确闹钟送达，现在还没拿到$missing。这样排不出闹钟，" +
-                "打开总开关也不会有提醒。点「去开启」按提示授予即可。",
+            text = "还缺少$missing，开启后才能正常提醒。",
             confirmText = "去开启",
             onConfirm = {
                 showPermissionGuide = false
@@ -535,7 +530,7 @@ private fun SemesterToggleButtons(
             is com.hnnujw.course.schedule.SemesterReminderPlan.ToggleAvailability.MasterOff -> {
                 // 总开关关着：给出原因，而不是两个灰按钮让人猜。
                 Text(
-                    text = "提醒总开关已关闭，批量开关不会生效。请先打开上方的「课程提醒」。",
+                    text = "请先打开上方的「课程提醒」。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

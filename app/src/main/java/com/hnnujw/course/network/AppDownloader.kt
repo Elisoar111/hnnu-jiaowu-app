@@ -250,6 +250,39 @@ object AppDownloader {
     }
 
     /**
+     * 按顺序尝试多条下载路线（例如 Gitee → GitHub 加速 → GitHub 直连），
+     * 返回第一条成功且通过完整性/签名校验的安装包。
+     *
+     * 单条路线的失败原因会保留在 [state] 里供界面展示；只有全部路线都失败时
+     * 才把最终状态改成汇总后的失败信息。协程取消会立刻中断并向上抛出，
+     * 不会继续尝试下一条路线。
+     */
+    suspend fun download(
+        context: Context,
+        routes: List<AppUpdateRoute>,
+        versionName: String
+    ): File? {
+        if (routes.isEmpty()) {
+            state = State.Failed("没有可用的下载地址")
+            return null
+        }
+        var lastMessage = "没有可用的下载地址"
+        for (route in routes) {
+            try {
+                val file = download(context, route.url, versionName)
+                if (file != null) return file
+                lastMessage = (state as? State.Failed)?.message ?: lastMessage
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            }
+        }
+        state = State.Failed(
+            if (routes.size > 1) "全部下载线路均失败：$lastMessage" else lastMessage
+        )
+        return null
+    }
+
+    /**
      * 安装包完整性校验：**真的当 zip 解一次**，能读出中央目录且含 AndroidManifest.xml 才算合格。
      *
      * 为什么不能只看体积：下载中途进程被杀 / 协程被取消后来又没清干净，会留下一个

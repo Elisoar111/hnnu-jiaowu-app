@@ -170,11 +170,11 @@ fun CourseDetailContent(
                                 AnimatedLineIcon(AnimatedIconSpec.Calendar, Modifier.size(18.dp), tint = colors.primary)
                                 Text(
                                     text = if (ui.makeUpWeekday != null) {
-                                        "补课/调休：本课时为周末补课，对应平时「${
-                                            com.hnnujw.course.schedule.scheduleWeekdayLong(ui.makeUpWeekday)
-                                        }」的《${course.name}》课程"
+                                        "周末补课 · 对应${
+                                            com.hnnujw.course.schedule.scheduleWeekdayShort(ui.makeUpWeekday)
+                                        }的《${course.name}》"
                                     } else {
-                                        "补课/调休：本课时为周末补课课程"
+                                        "周末补课"
                                     },
                                     color = colors.onSurface,
                                     style = MaterialTheme.typography.bodySmall,
@@ -225,8 +225,6 @@ fun CourseDetailContent(
                                         AnimatedLineIcon(AnimatedIconSpec.Warning, Modifier.size(18.dp), tint = colors.primary)
                                         Text("时间冲突 · 本节上哪门？", style = MaterialTheme.typography.titleSmall)
                                     }
-                                    Text("点选要上的课程，另一门会从课表格子里让位；随时可清除选择。",
-                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, lineHeight = 17.sp)
                                     ui.conflictCandidates.forEach { candidate ->
                                         val picked = chosenId == candidate.id
                                         Row(

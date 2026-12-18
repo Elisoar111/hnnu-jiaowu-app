@@ -72,6 +72,7 @@ import com.hnnujw.course.secondclass.SecondClassActivitySort
 import com.hnnujw.course.secondclass.SecondClassActivityStage
 import com.hnnujw.course.secondclass.SecondClassActivityStatus
 import com.hnnujw.course.secondclass.SecondClassAttachment
+import com.hnnujw.course.secondclass.SecondClassAuditRecord
 import com.hnnujw.course.secondclass.SecondClassEnrollAnswer
 import com.hnnujw.course.secondclass.SecondClassEnrollField
 import com.hnnujw.course.secondclass.resolveActivityCoverUrl
@@ -205,18 +206,48 @@ data class SecondClassDeclareFormUi(
     val report: String = "",
     /** 关联活动（可选）。 */
     val relateActivity: SecondClassActivity? = null,
+    /** 弹窗里临时选中的活动：点一下只高亮，按「确认」才写回 relateActivity。 */
+    val relatePending: SecondClassActivity? = null,
     val relateKeyword: String = "",
     val relateOptions: List<SecondClassActivity> = emptyList(),
     val relateSearching: Boolean = false,
+    /** 是否已经搜过一次（空态提示只在搜过之后出现，打开就喊「没找到」很突兀）。 */
+    val relateSearched: Boolean = false,
     val relateDialog: Boolean = false,
     /** 已上传的证明材料。 */
     val materials: List<com.hnnujw.course.secondclass.SecondClassDeclareMaterial> = emptyList(),
     val uploading: Boolean = false,
     val submitting: Boolean = false,
     val error: String = "",
+    /**
+     * 项目开始日期的下限：本学期开始（站点「项目开始日期必须大于本学期开始日期」）。
+     * 取不到时为 0 = 不校验 —— 这个接口挂了不该让整个填报页没法用。
+     */
+    val termStart: Long = 0L,
 ) {
     val selectedOption: com.hnnujw.course.secondclass.SecondClassDeclareOption?
         get() = detail?.options?.firstOrNull { it.id == optionId }
+}
+
+/**
+ * 「申报详情」页的状态（`#/MyProjectShow` 的同构实现）。
+ *
+ * 列表接口（`/project/request/list1`）只给一行摘要，总结报告、审批轨迹、
+ * 驳回理由都在 `/project/apply/info_3_0_1` 里 —— 所以打开详情必须再拉一次。
+ */
+data class SecondClassApplicationDetailUi(
+    /** 列表里那一条（先把已知字段显示出来，详情到了再补）。 */
+    val application: com.hnnujw.course.secondclass.SecondClassApplication,
+    val detail: com.hnnujw.course.secondclass.SecondClassApplicationDetail? = null,
+    val loading: Boolean = true,
+    val error: String = "",
+    /** 正在撤销 / 删除（按钮置灰用）。 */
+    val acting: Boolean = false,
+    /** 撤销 / 删除失败的提示。 */
+    val actionError: String = "",
+) {
+    /** 状态码优先用详情里的（更权威），退回列表项。 */
+    val status: Int get() = detail?.status ?: application.status
 }
 
 /**
@@ -316,6 +347,16 @@ fun SecondClassActivityCenterScreen(
     onRetryDeclareDetail: (SecondClassDeclareFormUi) -> Unit = {},
     /** 提交申报。 */
     onSubmitDeclare: () -> Unit = {},
+    // ── 申报详情（我的申报 → 点一条）────────────────────────────────────
+    /** 打开一条申报记录：Route 拉 `info_3_0_1` 并打开详情页。 */
+    onOpenApplication: (com.hnnujw.course.secondclass.SecondClassApplication) -> Unit = {},
+    applicationDetail: SecondClassApplicationDetailUi? = null,
+    onCloseApplication: () -> Unit = {},
+    onRetryApplicationDetail: () -> Unit = {},
+    /** 撤销（仅待审核）。 */
+    onRepealApplication: () -> Unit = {},
+    /** 删除（已撤销 / 被驳回）。 */
+    onDeleteApplication: () -> Unit = {},
     /**
      * 「交作业」填报页状态，同样提升在 Route 外部（提交/上传都在那边发请求）。
      * null = 没打开。
@@ -367,16 +408,9 @@ fun SecondClassActivityCenterScreen(
     // 「我的」的分段：0 待报名 / 1 报名中 / 2 待开始 / 3 进行中 / 4 已结束 / 5 已取消（放页面级，切 Tab 回来保持）
     // 默认落在「进行中」：进「我的」最想知道的是"现在该去参加什么"，待报名一般寥寥几条
     var mySegment by rememberSaveable { mutableIntStateOf(3) }
-    /**
-     * 「申报」页的页内详情。
-     *
-     * 申报记录的字段在列表接口里已经给全（项目 / 档位 / 模块 / 学时 / 状态 / 时间），
-     * 所以点开**不需要再发一次请求** —— 与活动详情那条链路不同。
-     */
-    var applicationDetail by remember {
-        mutableStateOf<com.hnnujw.course.secondclass.SecondClassApplication?>(null)
-    }
-    // declareForm（申报填报页）状态提升在 Route，经参数传入 —— 这里不再自己 remember
+    // applicationDetail（申报详情页）与 declareForm（填报页）的状态都提升在 Route：
+    // 两者都要发请求（详情 / 撤销 / 删除 / 上传），状态必须与请求方同层。
+
 
     GlassPageScaffold(
         title = when {
@@ -403,7 +437,7 @@ fun SecondClassActivityCenterScreen(
             // 交作业页的返回只是关掉它自己：详情页还开着，就回到了详情
             workForm != null -> ({ onWorkFormChange(null) })
             currentDetail != null -> ({ onCloseDetail() })
-            applicationDetail != null -> ({ applicationDetail = null })
+            applicationDetail != null -> ({ onCloseApplication() })
             declareForm != null -> ({ onDeclareFormChange(null) })
             else -> onClose
         },
@@ -478,7 +512,13 @@ fun SecondClassActivityCenterScreen(
                     onOpenWork = onOpenWork,
                 )
             } else if (openApplication != null) {
-                ApplicationDetailBody(openApplication)
+                ApplicationDetailBody(
+                    state = openApplication,
+                    onRetry = onRetryApplicationDetail,
+                    onRepeal = onRepealApplication,
+                    onDelete = onDeleteApplication,
+                    onOpenAttachment = onOpenAttachment,
+                )
             } else if (openDeclareForm != null) {
                 DeclareFormBody(
                     state = openDeclareForm,
@@ -507,7 +547,7 @@ fun SecondClassActivityCenterScreen(
                     onRefresh = onRefresh,
                     onLoadMore = onLoadMore,
                     onOpenDetail = onOpenDetail,
-                    onOpenApplication = { applicationDetail = it },
+                    onOpenApplication = onOpenApplication,
                     onDeclareSegment = { onDeclareFilters(it, ui.declareCategory, ui.declareClassify, ui.declareSort) },
                     onDeclareCategory = { onDeclareFilters(ui.declareSegment, it, ui.declareClassify, ui.declareSort) },
                     onDeclareClassify = { onDeclareFilters(ui.declareSegment, ui.declareCategory, it, ui.declareSort) },
@@ -528,7 +568,7 @@ fun SecondClassActivityCenterScreen(
     }
     // 申报详情同理：返回键先回申报列表
     BackHandler(enabled = applicationDetail != null) {
-        applicationDetail = null
+        onCloseApplication()
     }
     // 申报填报页：返回键先回申报列表
     BackHandler(enabled = declareForm != null) {
@@ -553,7 +593,7 @@ fun SecondClassActivityCenterScreen(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterSwitchRow(
                     title = "只看未报满",
-                    subtitle = "隐藏报名人数已满的活动",
+                    subtitle = null,
                     checked = filterNotFull,
                     onChange = { filterNotFull = it },
                 )
@@ -562,10 +602,10 @@ fun SecondClassActivityCenterScreen(
                     subtitle = when {
                         collegeLoading -> "正在获取你的院系…"
                         myCollegeName.isNotBlank() ->
-                            "只保留「$myCollegeName」和校级单位主办的，其它学院的活动不再显示"
-                        myCollegeId > 0 -> "只保留你所在院系和校级单位主办的，其它学院的活动不再显示"
+                            "只显示「$myCollegeName」与校级活动"
+                        myCollegeId > 0 -> "只显示本院系与校级活动"
                         // 拿不到院系时要说清楚：否则用户会以为开关坏了
-                        else -> "暂时取不到你的院系，全部活动照常显示"
+                        else -> "暂时无法获取院系"
                     },
                     checked = filterAbleEnroll,
                     onChange = { on ->
@@ -719,9 +759,9 @@ private fun ListFailureState(
             title = if (ui.needBind) "尚未绑定第二课堂" else "加载失败",
             message = ui.error.ifBlank {
                 if (ui.needBind) {
-                    "绑定后即可浏览活动中心、报名活动与查看站内消息。"
+                    "绑定后可查看活动与消息。"
                 } else {
-                    "网络或学校服务暂时不可用，点重试再来一次。"
+                    "网络或学校服务暂时不可用。"
                 }
             },
         ) {
@@ -819,9 +859,9 @@ private fun ActivityTab(
                 SystemEmptyState(
                     title = "没有符合条件的活动",
                     message = if (endedActivities.isNotEmpty()) {
-                        "这一批里 ${endedActivities.size} 个活动的报名已经截止，暂时没有可报名的活动。"
+                        "已截止 ${endedActivities.size} 个活动。"
                     } else {
-                        "换个关键词或分类试试；筛选条件太严也会是空的。"
+                        "试试更换关键词或筛选条件。"
                     },
                     action = loadMoreAction,
                 )
@@ -1270,7 +1310,7 @@ private fun MyActivityTab(
         )
         ui.myActivities.isEmpty() -> SystemEmptyState(
             title = "还没有报名任何活动",
-            message = "去「活动」标签挑一个报名吧，报名审核通过后会出现在这里。",
+            message = "可在「活动」中报名。",
         )
         else -> {
             // 分组口径与卡片角标一致：按活动实际阶段现算（见 SecondClassActivity.stageOf）
@@ -1452,7 +1492,7 @@ private fun ApplicationTab(
                             message = if (ui.error.isNotBlank()) {
                                 ui.error
                             } else {
-                                "换个类型或分类试试；学校发布新项目后会出现在这里。"
+                                "试一试其他类型或分类。"
                             },
                             action = if (ui.error.isNotBlank()) {
                                 {
@@ -1486,7 +1526,7 @@ private fun ApplicationTab(
                     }
                     item {
                         Text(
-                            text = "申报项目与认定档位由校方配置；提交后等待审核，结果以第二课堂站点为准。",
+                            text = "申报结果以第二课堂为准。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp,
@@ -1498,7 +1538,7 @@ private fun ApplicationTab(
                     item {
                         SystemEmptyState(
                             title = "还没有申报记录",
-                            message = "在「未申报」里选好类型并提交的申报，会出现在这里。",
+                            message = "提交的申报会显示在这里。",
                         )
                     }
                 } else {
@@ -1641,7 +1681,7 @@ private fun ApplicationRow(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                StatusChip(application.statusLabel)
+                ApplicationStatusChip(application.status)
             }
             if (application.optionName.isNotBlank()) {
                 Text(
@@ -1661,6 +1701,20 @@ private fun ApplicationRow(
                     text = meta,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // 站点把撤销 / 删除做成行内按钮；这里收进详情页，行内只提示「点进去能做什么」，
+            // 免得列表里一字排开三个按钮、误触就撤掉一条申报。
+            val hint = when (application.status) {
+                1 -> "待审核：可以撤销或修改"
+                3 -> "被驳回：可以删除后重新申报"
+                else -> ""
+            }
+            if (hint.isNotBlank()) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = applicationStatusColor(application.status),
                 )
             }
         }
@@ -1843,7 +1897,10 @@ private fun DeclareFormBody(
                 // 奖项名称（档位）：站点是 picker，这里是玻璃滚轮弹窗；
                 // 详情没拉到时点这一行改为触发重试，绝不让用户停在死路上
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !state.loadingDetail) {
+                    Modifier.fillMaxWidth().clickable(
+                        // 档位全报满时这一行不再可点（站点是把每个满额档位置灰，含义相同）
+                        enabled = !state.loadingDetail && (detail == null || detail.options.any { !it.exhausted }),
+                    ) {
                         if (detail == null) onRetryDetail() else picker = "option"
                     },
                     verticalAlignment = Alignment.CenterVertically,
@@ -1860,6 +1917,7 @@ private fun DeclareFormBody(
                             state.loadingDetail -> "正在读取档位…"
                             detail == null -> "档位读取失败，点按重试"
                             detail.options.isEmpty() -> "该项目暂无可选档位"
+                            detail.options.all { it.exhausted } -> "档位都已报满"
                             else -> state.selectedOption?.label ?: "请选择奖项名称"
                         },
                         style = MaterialTheme.typography.bodyMedium,
@@ -1870,6 +1928,20 @@ private fun DeclareFormBody(
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         },
                         modifier = Modifier.weight(1f),
+                    )
+                }
+                // 名额（站点在档位滚轮里给的就是这份信息：本学期/本学年/在校期已报几次）
+                val selectedOption = state.selectedOption
+                if (selectedOption != null && selectedOption.quotaHint.isNotBlank()) {
+                    Text(
+                        text = selectedOption.quotaHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selectedOption.exhausted) {
+                            SemanticWarning
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        lineHeight = 16.sp,
                     )
                 }
                 Row(
@@ -1930,7 +2002,11 @@ private fun DeclareFormBody(
                 )
                 // 关联活动（可选）：站点申请页的搜索选择
                 Row(
-                    Modifier.fillMaxWidth().clickable { onState(state.copy(relateDialog = true, relateKeyword = "")) },
+                    Modifier.fillMaxWidth().clickable {
+                        onState(state.copy(relateDialog = true, relateKeyword = "", relatePending = state.relateActivity))
+                        // 空关键词时站点回「最近的活动」，先铺一屏总比空白等用户打字强。
+                        onSearchRelate("")
+                    },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1957,7 +2033,7 @@ private fun DeclareFormBody(
                             text = "清除",
                             style = MaterialTheme.typography.labelMedium,
                             color = SemanticDanger,
-                            modifier = Modifier.clickable { onState(state.copy(relateActivity = null)) },
+                            modifier = Modifier.clickable { onState(state.copy(relateActivity = null, relatePending = null)) },
                         )
                     }
                 }
@@ -1965,7 +2041,7 @@ private fun DeclareFormBody(
         }
         InsetGroupedSection(
             header = "证明材料",
-            footer = "图片单张不超过 8M；至少上传一份证明材料（站点校验要求）。",
+            footer = "单张不超过 8M，至少 1 份。",
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 state.materials.forEach { material ->
@@ -2008,7 +2084,7 @@ private fun DeclareFormBody(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "提交后等待审核；如需修改或补充材料，请到「已申报」查看状态并在官方页面跟进。",
+            text = "提交后请在「已申报」查看审核进度。",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 16.sp,
@@ -2018,17 +2094,22 @@ private fun DeclareFormBody(
 
     when (picker) {
         "option" -> {
-            val options = detail?.options.orEmpty()
-            GlassOptionWheelDialog(
-                title = "选择奖项名称",
-                options = options.map { it.label },
-                selectedIndex = options.indexOfFirst { it.id == state.optionId }.coerceAtLeast(0),
-                onConfirm = { index ->
-                    onState(state.copy(optionId = options[index].id))
-                    picker = null
-                },
-                onDismiss = { picker = null },
-            )
+            // 满额档位不进滚轮（站点置灰不可选，这里直接不列，免得选完提交才被拒）
+            val options = detail?.options.orEmpty().filterNot { it.exhausted }
+            if (options.isEmpty()) {
+                picker = null
+            } else {
+                GlassOptionWheelDialog(
+                    title = "选择奖项名称",
+                    options = options.map { it.label },
+                    selectedIndex = options.indexOfFirst { it.id == state.optionId }.coerceAtLeast(0),
+                    onConfirm = { index ->
+                        onState(state.copy(optionId = options[index].id))
+                        picker = null
+                    },
+                    onDismiss = { picker = null },
+                )
+            }
         }
         "start" -> GlassDatePickerDialog(
             title = "项目开始日期",
@@ -2054,47 +2135,164 @@ private fun DeclareFormBody(
             )
         }) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassTextField(
-                    value = state.relateKeyword,
-                    onValueChange = { onState(state.copy(relateKeyword = it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = "输入活动名称搜索",
-                    singleLine = true,
-                )
-                SystemSecondaryButton(
-                    text = "搜索",
-                    onClick = { onSearchRelate(state.relateKeyword) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (state.relateSearching) {
-                    SystemLoadingState("搜索中…")
-                } else if (state.relateOptions.isEmpty()) {
+                // 关联活动的语义是「这条奖励对应哪个活动记录」，站点提交的是 relateActivityId，
+                // 所以候选只能是站点里真实存在的活动。填写说明里点名的那几个竞赛是最可能的目标，
+                // 点一下直接拿去搜，省掉手打（自定义名字仍然可以在下面的输入框里搜）。
+                // 候选只负责「填进搜索框」，与「选中某条活动」是两件事，别混在一起。
+                val candidates = detail?.activityCandidates().orEmpty()
+                if (candidates.isNotEmpty()) {
                     Text(
-                        text = "没有找到相关活动，可直接留空提交。",
+                        text = "推荐活动",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else {
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        state.relateOptions.forEach { option ->
+                    // 单列紧凑行、只铺前 4 条：两列等宽芯片会把「全国大学生数学建模竞赛」截成「全国大学生数学建…」，
+                    // 而这些名字正是要点的那一下；剩下的用一行提示指向下面的输入框。
+                    val shown = candidates.take(4)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        shown.forEach { candidate ->
                             Text(
-                                text = option.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onState(state.copy(relateActivity = option, relateDialog = false))
-                                    }
-                                    .padding(vertical = 8.dp),
+                                text = candidate,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                    .clickable {
+                                        onState(state.copy(relateKeyword = candidate))
+                                        onSearchRelate(candidate)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                             )
                         }
                     }
+                    if (candidates.size > shown.size) {
+                        Text(
+                            text = "另有 ${candidates.size - shown.size} 个，可在下方搜索。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassTextField(
+                        value = state.relateKeyword,
+                        onValueChange = { onState(state.copy(relateKeyword = it)) },
+                        modifier = Modifier.weight(1f),
+                        placeholder = "输入活动名称搜索",
+                        singleLine = true,
+                    )
+                    SystemSecondaryButton(
+                        text = "搜索",
+                        onClick = { onSearchRelate(state.relateKeyword) },
+                        modifier = Modifier.width(88.dp),
+                        compact = true,
+                    )
+                }
+                when {
+                    state.relateSearching -> SystemLoadingState("搜索中…")
+                    !state.relateSearched -> Unit
+                    state.relateOptions.isEmpty() -> Text(
+                        // 搜索是「活动名包含关键词」，填写说明里的竞赛名（全国大学生数学建模竞赛之类）
+                        // 站内常常并没有同名活动，这时空结果很正常，别让用户以为是自己搜错了。
+                        text = "没有匹配的活动。关联活动为选填。",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> {
+                        Text(
+                            text = if (state.relateKeyword.isBlank()) "最近的活动" else "搜索结果 · ${state.relateOptions.size} 条",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            state.relateOptions.forEach { option ->
+                                // 搜索结果只有 id / 名字 / 起止时间（站点精简数组），
+                                // 同名活动靠时间区分，所以把时间段一起画出来。
+                                val selected = state.relatePending?.id == option.id
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .then(
+                                            if (selected) {
+                                                Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        // 点一下只是「选中」，按下面的「确认」才写回：手滑点到别的活动不会把已选的改掉。
+                                        .clickable { onState(state.copy(relatePending = option)) }
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = option.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (option.startTime > 0 || option.endTime > 0) {
+                                        val start = if (option.startTime > 0) dateFormat.format(Date(option.startTime)) else "?"
+                                        val end = if (option.endTime > 0) dateFormat.format(Date(option.endTime)) else "?"
+                                        Text(
+                                            text = "$start ~ $end",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (selected) {
+                                        Text(
+                                            text = "已选择",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // 关联活动是选填，但点了某条之后必须有一个明确的「写进去」动作：
+                // 所以对话框底部固定「取消 / 确认」，没选中时「确认」不可按。
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SystemSecondaryButton(
+                        text = "取消",
+                        onClick = { onState(state.copy(relateDialog = false, relatePending = null)) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SystemPrimaryButton(
+                        text = "确认",
+                        onClick = {
+                            onState(
+                                state.copy(
+                                    relateActivity = state.relatePending,
+                                    relateDialog = false,
+                                    relatePending = null,
+                                )
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = state.relatePending != null,
+                    )
                 }
             }
         }
@@ -2130,6 +2328,10 @@ private fun DeclareFormBody(
 internal fun declareFormProblem(state: SecondClassDeclareFormUi): String? = when {
     state.optionId <= 0 -> "请选择奖项名称"
     state.startTime <= 0L -> "请选择项目开始日期"
+    // 站点判定是 startTime < startDate 就拦（/dict/term/startTime），这里跟着拦一次
+    state.termStart > 0L && state.startTime < state.termStart ->
+        "项目开始日期必须晚于本学期开始日期（" +
+            java.text.SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date(state.termStart)) + "）"
     state.endTime <= 0L -> "请选择项目结束日期"
     state.endTime < state.startTime -> "结束日期不能小于开始日期"
     state.report.isBlank() -> "请输入总结报告"
@@ -2137,11 +2339,25 @@ internal fun declareFormProblem(state: SecondClassDeclareFormUi): String? = when
     else -> null
 }
 
-/** 申报详情的页内视图（数据全部来自列表项，不再发请求）。 */
+/**
+ * 申报详情页（站点 `#/MyProjectShow` 的同构实现）。
+ *
+ * 列表接口只给一行摘要，总结报告 / 审批轨迹 / 驳回理由 / 证明材料都在
+ * `info_3_0_1` 里 —— 所以这一页自带 loading 与失败重试，而不是假设数据已经到手。
+ */
 @Composable
 private fun ApplicationDetailBody(
-    application: com.hnnujw.course.secondclass.SecondClassApplication,
+    state: SecondClassApplicationDetailUi,
+    onRetry: () -> Unit,
+    onRepeal: () -> Unit,
+    onDelete: () -> Unit,
+    onOpenAttachment: (SecondClassAttachment) -> Unit,
 ) {
+    val application = state.application
+    val detail = state.detail
+    // 0 = 没有弹窗，1 = 撤销确认，2 = 删除确认：两个操作都不可撤销，必须二次确认。
+    var confirmAction by remember(application.id) { mutableIntStateOf(0) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -2149,7 +2365,16 @@ private fun ApplicationDetailBody(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // ── 头部：项目名 + 状态 + 模块 / 档位 / 学时 ──────────────────────
         item {
+            val classifyName = detail?.classifyName?.ifBlank { application.classifyName }
+                ?: application.classifyName
+            val optionName = detail?.optionName?.ifBlank { application.optionName }
+                ?: application.optionName
+            val limitTypeName = detail?.limitTypeName?.ifBlank { application.limitTypeName }
+                ?: application.limitTypeName
+            val hours = detail?.hours?.takeIf { it > 0.0 } ?: application.hours
+            val accent = applicationStatusColor(state.status)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -2159,36 +2384,60 @@ private fun ApplicationDetailBody(
                     Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = application.projectName.ifBlank { "申报记录" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ApplicationStatusChip(state.status)
+                    }
+                    val meta = listOf(classifyName, optionName, limitTypeName)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (hours > 0.0) {
+                        Text(
+                            text = trimDecimal(hours) + " 学时",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (state.loading) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
                     Text(
-                        text = application.projectName.ifBlank { "申报记录" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    ApplicationInfoLine("认定档位", application.optionName)
-                    ApplicationInfoLine("所属模块", application.classifyName)
-                    ApplicationInfoLine("申报类型", application.limitTypeName)
-                    ApplicationInfoLine(
-                        "认定学时",
-                        if (application.hours > 0) "${trimDecimal(application.hours)} 学时" else "",
-                    )
-                    ApplicationInfoLine("当前状态", application.statusLabel)
-                    ApplicationInfoLine(
-                        "申报开始",
-                        if (application.startTime > 0) formatFull(application.startTime) else "",
-                    )
-                    ApplicationInfoLine(
-                        "申报截止",
-                        if (application.endTime > 0) formatFull(application.endTime) else "",
-                    )
-                    ApplicationInfoLine(
-                        "最近更新",
-                        if (application.lastTime > 0) formatFull(application.lastTime) else "",
+                        text = "正在读取详情…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
                     )
                 }
             }
         }
-        if (application.remark.isNotBlank()) {
+
+        if (state.error.isNotBlank()) {
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -2197,16 +2446,111 @@ private fun ApplicationDetailBody(
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "备注",
+                            text = "详情没有拉下来",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = application.remark,
+                            text = state.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 20.sp,
+                        )
+                        SystemSecondaryButton(
+                            text = "重试",
+                            onClick = onRetry,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !state.loading,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (detail != null) {
+            // ── 申报信息 ────────────────────────────────────────────────
+            item {
+                ApplicationSection(title = "申报信息") {
+                    ApplicationInfoLine(
+                        "申报开始",
+                        if (detail.startTime > 0) formatFull(detail.startTime) else "",
+                    )
+                    ApplicationInfoLine(
+                        "申报截止",
+                        if (detail.endTime > 0) formatFull(detail.endTime) else "",
+                    )
+                    ApplicationInfoLine(
+                        "提交时间",
+                        if (detail.createTime > 0) formatFull(detail.createTime) else "",
+                    )
+                    ApplicationInfoLine("关联活动", detail.relateActivityName)
+                    ApplicationInfoLine(
+                        "参与次数",
+                        if (detail.joinNumber > 1) detail.joinNumber.toString() else "",
+                    )
+                }
+            }
+
+            // ── 审核意见（驳回时就是理由） ───────────────────────────────
+            if (detail.auditRemark.isNotBlank()) {
+                item {
+                    // 站点把 auditRemark 存成「最近一条带意见的审核」，所以被驳回后又重新提交、
+                    // 现在处于待审核时，这里显示的仍是上一轮被驳回的理由。标题要如实区分，
+                    // 否则用户会以为这一次也被拒了。
+                    val lastRemarkBlank = detail.flow.lastOrNull()?.remark?.isBlank() ?: true
+                    val historicalRemark = detail.status == 1 && lastRemarkBlank
+                    val reasonColor = if (detail.status == 3) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = reasonColor.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = when {
+                                    detail.status == 3 -> "驳回理由"
+                                    historicalRemark -> "上一轮审核意见"
+                                    else -> "审核意见"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = reasonColor,
+                            )
+                            Text(
+                                text = detail.auditRemark,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 22.sp,
+                            )
+                            if (historicalRemark) {
+                                Text(
+                                    text = "这次申请还在待审核，以上是上一轮的意见。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── 总结报告 ────────────────────────────────────────────────
+            if (detail.report.isNotBlank()) {
+                item {
+                    ApplicationSection(title = "总结报告") {
+                        Text(
+                            text = detail.report,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             lineHeight = 22.sp,
@@ -2214,16 +2558,236 @@ private fun ApplicationDetailBody(
                     }
                 }
             }
+
+            // ── 审批轨迹 ────────────────────────────────────────────────
+            if (detail.flow.isNotEmpty()) {
+                item {
+                    ApplicationSection(title = "审批轨迹") {
+                        detail.flow.forEachIndexed { index, record ->
+                            ApplicationAuditRow(
+                                record = record,
+                                isLast = index == detail.flow.lastIndex,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ── 证明材料 ────────────────────────────────────────────────
+            if (detail.materials.isNotEmpty()) {
+                item {
+                    ApplicationSection(title = "证明材料") {
+                        detail.materials.forEach { material ->
+                            AttachmentRow(
+                                attachment = SecondClassAttachment(
+                                    name = material.name,
+                                    url = material.url,
+                                    attachmentType = material.type,
+                                ),
+                                showDivider = false,
+                                onClick = {
+                                    onOpenAttachment(
+                                        SecondClassAttachment(
+                                            name = material.name,
+                                            url = material.url,
+                                            attachmentType = material.type,
+                                        )
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ── 操作 ────────────────────────────────────────────────────
+            if (detail.canRepeal || detail.canDelete) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (detail.canRepeal) {
+                            SystemSecondaryButton(
+                                text = if (state.acting) "正在撤销…" else "撤销申请",
+                                onClick = { confirmAction = 1 },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !state.acting,
+                            )
+                        }
+                        if (detail.canDelete) {
+                            SystemSecondaryButton(
+                                text = if (state.acting) "正在删除…" else "删除记录",
+                                onClick = { confirmAction = 2 },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !state.acting,
+                            )
+                        }
+                        if (state.actionError.isNotBlank()) {
+                            Text(
+                                text = state.actionError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                lineHeight = 20.sp,
+                            )
+                        }
+                    }
+                }
+            }
         }
+
         item {
             Text(
-                text = "状态由第二课堂站点判定，本应用原样展示、不替站点下结论。" +
-                    "要看审核意见或补充材料，请到第二课堂官方页面。",
+                text = "状态与学时以第二课堂为准。撤销后需重新上传证明材料。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 16.sp,
             )
         }
+    }
+
+    when (confirmAction) {
+        1 -> SystemConfirmDialog(
+            title = "撤销这次申报",
+            text = "撤销后这条记录会变成「已撤销」，需要重新申报并重新上传证明材料。",
+            confirmText = "撤销申请",
+            onConfirm = {
+                confirmAction = 0
+                onRepeal()
+            },
+            onDismiss = { confirmAction = 0 },
+        )
+        2 -> SystemConfirmDialog(
+            title = "删除这条记录",
+            text = "删除后记录不再出现在「我的申报」里，不能恢复。",
+            confirmText = "删除",
+            onConfirm = {
+                confirmAction = 0
+                onDelete()
+            },
+            onDismiss = { confirmAction = 0 },
+        )
+    }
+}
+
+/** 申报详情里的一段：标题 + 若干行。 */
+@Composable
+private fun ApplicationSection(title: String, content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            content()
+        }
+    }
+}
+
+/** 一条审批轨迹：左侧状态点 + 竖线，右侧状态 / 审核人 / 时间 / 意见。 */
+@Composable
+private fun ApplicationAuditRow(record: SecondClassAuditRecord, isLast: Boolean) {
+    val tint = applicationStatusColor(record.status)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier
+                    .padding(top = 4.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(tint)
+            )
+            if (!isLast) {
+                Box(
+                    Modifier
+                        .padding(top = 3.dp)
+                        .width(2.dp)
+                        .height(30.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                )
+            }
+        }
+        Column(
+            Modifier.weight(1f).padding(bottom = if (isLast) 0.dp else 6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = record.statusLabel.ifBlank { "审核" },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tint,
+                )
+                if (record.auditUser.isNotBlank()) {
+                    Text(
+                        text = record.auditUser,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (record.time > 0) {
+                Text(
+                    text = formatFull(record.time),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (record.remark.isNotBlank()) {
+                Text(
+                    text = record.remark,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    lineHeight = 20.sp,
+                )
+            }
+        }
+    }
+}
+
+/** 申报状态色：已通过绿、待审核蓝、被驳回红、已撤销灰。 */
+@Composable
+private fun applicationStatusColor(status: Int): Color = when (status) {
+    2 -> SemanticSuccess
+    1 -> MaterialTheme.colorScheme.primary
+    3 -> MaterialTheme.colorScheme.error
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+/** 状态下发带色的胶囊（0 已撤销 / 1 待审核 / 2 已通过 / 3 被驳回）。 */
+@Composable
+private fun ApplicationStatusChip(status: Int) {
+    val tint = applicationStatusColor(status)
+    val label = when (status) {
+        0 -> "已撤销"
+        1 -> "待审核"
+        2 -> "已通过"
+        3 -> "被驳回"
+        else -> "状态 " + status
+    }
+    Surface(
+        color = tint.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(50),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        )
     }
 }
 
@@ -2379,7 +2943,7 @@ private fun MessageRow(
 @Composable
 private fun FilterSwitchRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
@@ -2395,11 +2959,13 @@ private fun FilterSwitchRow(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
@@ -2421,9 +2987,9 @@ private fun WorkSummarySection(
     InsetGroupedSection(
         header = "作业",
         footer = if (work == null) {
-            "该活动要求提交作业。正文不超过 300 字，附件最多 9 个。"
+            "正文不超过 300 字，附件最多 9 个。"
         } else {
-            "已提交。再次进入可以修改内容与附件（站点复用同一个提交接口覆盖）。"
+            "再次提交会覆盖原内容。"
         },
     ) {
         Column(
@@ -2674,7 +3240,7 @@ private fun DetailContent(
         if (detail.supportsCodeSign) {
             InsetGroupedSection(
                 header = "签到",
-                footer = if (detail.supportsLocationSign) "本活动还要求定位打卡，App 暂不支持定位，请到现场页面完成。" else null,
+                footer = if (detail.supportsLocationSign) "本活动要求定位打卡，请到现场页面完成。" else null,
             ) {
                 Row(
                     modifier = Modifier
@@ -2876,7 +3442,7 @@ private fun DetailContent(
             ) {
                 QrCodeImage(content = ui.mySignCode, modifier = Modifier.size(220.dp))
                 Text(
-                    text = "出示给签到员扫。动态码约 10 秒一变，过期就重新生成一个。",
+                    text = "约 10 秒刷新一次。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

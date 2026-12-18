@@ -117,6 +117,78 @@ fun SecondClassActivityCenterRoute(
     /** 「申报 · 填报页」状态；null = 没开。必须先于下面的选图 launcher 声明（局部值不能前向引用）。 */
     var declareForm by remember { mutableStateOf<com.hnnujw.course.ui.screen.SecondClassDeclareFormUi?>(null) }
 
+    /**
+     * 「申报 · 详情页」状态；null = 没开。
+     *
+     * 与填报页同理，状态必须与发请求的代码同层：详情 / 撤销 / 删除都在 Route 发请求，
+     * 早先 Screen 里自己 remember 一份「点开的那条列表行」，永远拿不到总结报告与审批轨迹。
+     */
+    var applicationDetailUi by remember {
+        mutableStateOf<com.hnnujw.course.ui.screen.SecondClassApplicationDetailUi?>(null)
+    }
+
+    /**
+     * 拉一条申报记录的详情（`/project/apply/info_3_0_1`）。
+     *
+     * 列表接口（`/project/request/list1`）只给一行摘要，总结报告 / 审批轨迹 /
+     * 驳回理由 / 证明材料都在详情接口里 —— 点开一条记录必须再请求一次。
+     */
+    fun loadApplicationDetail(application: com.hnnujw.course.secondclass.SecondClassApplication) {
+        val c = client ?: return
+        applicationDetailUi = com.hnnujw.course.ui.screen.SecondClassApplicationDetailUi(
+            application = application,
+        )
+        scope.launch {
+            try {
+                val token = SecondClassroomStore.token(context, accountKey)
+                if (token.isBlank()) {
+                    applicationDetailUi = applicationDetailUi?.copy(loading = false, error = "请先绑定第二课堂")
+                    return@launch
+                }
+                val detail = withContext(Dispatchers.IO) { c.applicationDetail(token, application.id) }
+                applicationDetailUi = applicationDetailUi?.copy(loading = false, detail = detail, error = "")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = SecondClassroomStore.handleFailure(context, accountKey, e)
+                applicationDetailUi = applicationDetailUi?.copy(loading = false, error = message)
+            }
+        }
+    }
+
+    /**
+     * 撤销 / 删除一条申报记录。
+     *
+     * 站点是两个接口（`/project/apply/repeal`、`/project/apply/delete`），成功后界面处理一样：
+     * 关掉详情 + 刷新「已申报」清单（revision++）。失败信息留在详情页里，不弹 toast 就算数。
+     */
+    fun actApplication(repeal: Boolean) {
+        val state = applicationDetailUi ?: return
+        val c = client ?: return
+        if (state.acting) return
+        scope.launch {
+            applicationDetailUi = state.copy(acting = true, actionError = "")
+            try {
+                val token = SecondClassroomStore.token(context, accountKey)
+                withContext(Dispatchers.IO) {
+                    if (repeal) {
+                        c.repealApplication(token, state.application.id)
+                    } else {
+                        c.deleteApplication(token, state.application.id)
+                    }
+                }
+                applicationDetailUi = null
+                GlassToaster.show(if (repeal) "申报已撤销" else "记录已删除")
+                revision++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = SecondClassroomStore.handleFailure(context, accountKey, e)
+                applicationDetailUi = applicationDetailUi?.copy(acting = false, actionError = message)
+            }
+        }
+    }
+
     // ── 交作业（站点 /activity/submit/work_3_0_1）──────────────────────────
     /** 「交作业 · 填报页」状态；null = 没开。与 declareForm 同理，必须先于选图 launcher 声明。 */
     var workForm by remember { mutableStateOf<com.hnnujw.course.ui.screen.SecondClassWorkFormUi?>(null) }
@@ -910,6 +982,14 @@ fun SecondClassActivityCenterRoute(
                         val token = SecondClassroomStore.token(context, accountKey)
                         val detail = withContext(Dispatchers.IO) { c.declareProjectDetail(token, project.id) }
                         declareForm = declareForm?.copy(loadingDetail = false, detail = detail)
+                        // 学期起点只用来做开始日期的下限提示（站点：项目开始日期必须晚于学期开始）。
+                        // 单独包一层：这个接口挂了也不该把已经拉到的档位一起丢掉。
+                        val termStart = runCatching {
+                            withContext(Dispatchers.IO) { c.termStart(token) }
+                        }.getOrDefault(0L)
+                        if (termStart > 0L) {
+                            declareForm = declareForm?.copy(termStart = termStart)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -952,12 +1032,17 @@ fun SecondClassActivityCenterRoute(
                 try {
                     val token = SecondClassroomStore.token(context, accountKey)
                     val list = withContext(Dispatchers.IO) { c.searchRelateActivities(token, keyword) }
-                    declareForm = declareForm?.copy(relateSearching = false, relateOptions = list)
+                    declareForm = declareForm?.copy(relateSearching = false, relateOptions = list, relateSearched = true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     val message = SecondClassroomStore.handleFailure(context, accountKey, e)
-                    declareForm = declareForm?.copy(relateSearching = false, relateOptions = emptyList(), error = message)
+                    declareForm = declareForm?.copy(
+                        relateSearching = false,
+                        relateOptions = emptyList(),
+                        relateSearched = true,
+                        error = message,
+                    )
                 }
             }
         },
@@ -1000,6 +1085,15 @@ fun SecondClassActivityCenterRoute(
                 }
             }
         },
+        // ── 申报详情（「已申报」里点一条）──────────────────────────────────
+        onOpenApplication = { application -> loadApplicationDetail(application) },
+        applicationDetail = applicationDetailUi,
+        onCloseApplication = { applicationDetailUi = null },
+        onRetryApplicationDetail = {
+            applicationDetailUi?.application?.let { loadApplicationDetail(it) }
+        },
+        onRepealApplication = { actApplication(repeal = true) },
+        onDeleteApplication = { actApplication(repeal = false) },
         workForm = workForm,
         onWorkFormChange = { workForm = it },
         onOpenWork = { activityId, title, submitted -> openWork(activityId, title, submitted) },

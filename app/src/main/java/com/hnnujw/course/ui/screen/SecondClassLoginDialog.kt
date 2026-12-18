@@ -140,7 +140,7 @@ fun SecondClassLoginHost(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "用教务系统的学号登录成绩单系统",
+                    text = "使用教务学号登录",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -206,9 +206,9 @@ fun SecondClassLoginHost(
             if (savedMode) {
                 Text(
                     text = if (hasToken) {
-                        "已登录第二课堂。登录状态失效时会用已保存的密码自动续期。"
+                        "已登录，可自动续期。"
                     } else {
-                        "已保存第二课堂密码。登录状态失效时会自动续期。"
+                        "已保存密码，可自动续期。"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -252,13 +252,9 @@ fun SecondClassLoginHost(
 
                 Text(
                     text = if (passwordRejected) {
-                        "请修改上面的密码后重新登录。初始密码是「学号 + &Zhtx」" +
-                            "（例：20240001&Zhtx）；如果你在第二课堂官网上改过密码，请填改过之后的那个。"
+                        "请重新登录。初始密码为「学号 + &Zhtx」，改过请填写新密码。"
                     } else {
-                        "说明：登录框已按学校统一规则预填初始密码（学号 + &Zhtx），" +
-                            "改过密码的话直接覆盖即可。第二课堂是独立于教务的系统，密码与教务密码不一定相同；" +
-                            "密码经系统密钥库加密后仅保存在本机，用于登录状态失效时自动续期；" +
-                            "本应用只做查询，报名与申报请回到官方站点操作。"
+                        "第二课堂密码与教务密码可能不同。密码仅加密保存在本机，用于自动续期；报名与申报结果以第二课堂官网为准。"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

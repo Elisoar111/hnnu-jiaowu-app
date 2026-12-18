@@ -39,6 +39,7 @@ import com.hnnujw.course.review.PracticeSession
 import com.hnnujw.course.review.ReviewDatabase
 import com.hnnujw.course.review.ReviewMode
 import com.hnnujw.course.review.ReviewPrefs
+import com.hnnujw.course.review.buildExamPaper
 import com.hnnujw.course.review.ui.AiSettingsScreen
 import com.hnnujw.course.review.ui.BankDetailScreen
 import com.hnnujw.course.review.ui.BankFavoriteScreen
@@ -203,18 +204,29 @@ private fun ReviewFlow(
         startedAt: Long,
         seed: Long
     ): PracticeSession? {
-        val questions = withContext(Dispatchers.IO) {
+        val pool = withContext(Dispatchers.IO) {
             ReviewDatabase.get(context).pickQuestions(
                 bankId = launch.bankId,
                 chapters = launch.chapters,
+                qids = launch.questionIds,
                 mode = launch.mode,
                 onlyWrong = launch.onlyWrong,
                 onlyFavorite = launch.onlyFavorite,
                 dueOnly = launch.dueOnly,
-                // 考试限题（0=全部）。顺序模式会把 LIMIT 下推进 SQL，
-                // 乱序模式则在 Kotlin 层重排后再截断 —— 两种都由 pickQuestions 负责。
-                limit = launch.questionLimit
+                // 考试由 buildExamPaper 按题型配额抽题；先把范围内的完整题池读回来，
+                // 否则按单一上限提前截断会让后面的题型拿不到题。
+                limit = if (launch.isTimedExam) 0 else launch.questionLimit
             )
+        }
+        val questions = if (launch.isTimedExam) {
+            buildExamPaper(
+                pool = pool,
+                quotas = launch.examQuotas,
+                seed = launch.examSeed,
+                fallbackLimit = launch.questionLimit
+            )
+        } else {
+            pool
         }
         if (questions.isEmpty()) return null
         // ⚠️ timing / startedAt / memorize 都是带默认值的参数，漏传不报编译错 ——
@@ -451,6 +463,14 @@ private fun ReviewFlow(
                                         )
                                     }
                                 }
+                            }
+                        },
+                        onSubmitted = {
+                            resumeIndex = 0
+                            resumeSnapshot = ""
+                            resume = null
+                            scope.launch {
+                                withContext(Dispatchers.IO) { PracticeResume.clear(context) }
                             }
                         },
                         onBack = {

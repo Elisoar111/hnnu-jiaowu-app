@@ -48,10 +48,26 @@ data class PracticeLaunch(
      * 其余模式一律传 0：顺序/乱序/背题是"把题库刷一遍"，用户没要求限量，
      * 悄悄截断反而会让"刷完这个库"变成不可能。
      */
-    val questionLimit: Int = 0
+    val questionLimit: Int = 0,
+    /** 只练这些 qid（「题型 → 每 50 题一组」的分组选择）；空列表 = 不按题过滤。 */
+    val questionIds: List<String> = emptyList(),
+    /**
+     * 模拟考试的按题型题量；空列表时退回 [questionLimit] 的旧口径。
+     * 每个 [ExamQuota.chapter] 对应题库里同一分组（通常就是单选/填空/判断等题型）。
+     */
+    val examQuotas: List<ExamQuota> = emptyList(),
+    /**
+     * 模拟卷的随机种子。每次新开考生成一次，并随本对象持久化：
+     * 续答或进程重建按同一种子重算，才能找回同一套试卷。
+     */
+    val examSeed: Long = 0L
 ) {
     /** 限时考试 = 有时长 且 不是背题（背题本身不计时）。 */
     val isTimedExam: Boolean get() = durationSeconds > 0 && !memorize
+
+    /** 本次考试实际申请的总题数；按题型配额优先，旧版单一题数兜底。 */
+    val examQuestionCount: Int
+        get() = if (examQuotas.isNotEmpty()) examQuotaTotal(examQuotas) else questionLimit.coerceAtLeast(0)
 
     /**
      * 开练时给这一轮起的标题（列表页顶部用）。
@@ -61,6 +77,9 @@ data class PracticeLaunch(
      */
     fun title(): String {
         if (memorize) return "背题"
+        if (isTimedExam) {
+            return if (examQuestionCount > 0) "考试 · ${examQuestionCount} 题" else "考试"
+        }
         // 错题本/收藏也可以按章节缩小范围：只在真的选了章节时才带上章名，
         // 否则标题会从「错题本」变成「错题本 · 全部章节」这种同义反复。
         val scoped = chapters.filter { it.isNotBlank() }
@@ -79,7 +98,7 @@ data class PracticeLaunch(
             named.isNotEmpty() -> "已选 ${named.size} 章"
             // 考试限题时把题数写进标题：练习页顶部只看得到这个标题，
             // 不写的话用户中途会以为"题库就这么点题"。
-            else -> if (questionLimit > 0) "${mode.label} · ${questionLimit} 题" else mode.label
+            else -> if (examQuestionCount > 0) "${mode.label} · ${examQuestionCount} 题" else mode.label
         }
     }
 
@@ -98,12 +117,19 @@ data class PracticeLaunch(
         dueOnly.toString(),
         durationSeconds.toString(),
         memorize.toString(),
-        questionLimit.toString()
+        questionLimit.toString(),
+        questionIds.joinToString(ITEM_SEP.toString()),
+        examQuotas.joinToString(GROUP_SEP.toString()) {
+            it.chapter + VALUE_SEP + it.count.coerceAtLeast(0)
+        },
+        examSeed.toString()
     ).joinToString(FIELD_SEP.toString())
 
     companion object {
         private const val FIELD_SEP = '\u001E'
         private const val ITEM_SEP = '\u001F'
+        private const val GROUP_SEP = '\u001D'
+        private const val VALUE_SEP = '\u001C'
 
         /**
          * 解析 [encode] 的产物；解析失败返回 null。
@@ -112,17 +138,17 @@ data class PracticeLaunch(
          * 宁可让用户重新开练，也不能错位读出一个错误的练习模式。
          */
         /**
-         * 字段数：当前 9 个（[PracticeLaunch.questionLimit] 是最后加的一位）。
+         * 字段数：当前 12 个（最后两位是 [examQuotas] 与 [examSeed]）。
          *
          * 同时**兼容 8 个字段的旧串**：那一版没有抽题数量，解出来按"全部题目"处理 ——
          * 否则 App 升级一次，用户手上"继续上次练习"的存档和进程重建用的开练参数会一起失效
-         * （都靠这个串活着）。多于 9 个仍然拒收：那只能是被改过或被截断的脏数据，
+         * （都靠这个串活着）；10 字段版带分组 qid。其余字段数拒收：那只能是被改过或被截断的脏数据，
          * 错位读出一个错误的练习模式比让用户重开一轮更糟。
          */
         fun decode(raw: String): PracticeLaunch? {
             if (raw.isBlank()) return null
             val f = raw.split(FIELD_SEP)
-            if (f.size != 9 && f.size != 8) return null
+            if (f.size != 12 && f.size != 10 && f.size != 9 && f.size != 8) return null
             return PracticeLaunch(
                 bankId = f[0].ifBlank { null },
                 chapters = if (f[1].isEmpty()) emptyList() else f[1].split(ITEM_SEP),
@@ -133,7 +159,21 @@ data class PracticeLaunch(
                 durationSeconds = f[6].toIntOrNull() ?: 0,
                 memorize = f[7].toBooleanStrictOrNull() ?: false,
                 // 8 字段的旧串没有这一位 —— 缺省 0（全部题目）。
-                questionLimit = (f.getOrNull(8)?.toIntOrNull() ?: 0).coerceAtLeast(0)
+                questionLimit = (f.getOrNull(8)?.toIntOrNull() ?: 0).coerceAtLeast(0),
+                // 10 字段起带分组 qid；9/8 字段旧串缺省空（不按 qid 过滤）。
+                questionIds = if (f.size >= 10 && f[9].isNotEmpty()) f[9].split(ITEM_SEP) else emptyList(),
+                examQuotas = if (f.size >= 12 && f[10].isNotEmpty()) {
+                    f[10].split(GROUP_SEP).mapNotNull { entry ->
+                        val splitAt = entry.lastIndexOf(VALUE_SEP)
+                        if (splitAt <= 0) return@mapNotNull null
+                        val chapter = entry.substring(0, splitAt)
+                        val count = entry.substring(splitAt + 1).toIntOrNull()?.coerceAtLeast(0) ?: 0
+                        if (chapter.isBlank() || count <= 0) null else ExamQuota(chapter, count)
+                    }
+                } else {
+                    emptyList()
+                },
+                examSeed = f.getOrNull(11)?.toLongOrNull() ?: 0L
             )
         }
     }

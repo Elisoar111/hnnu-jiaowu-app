@@ -3,6 +3,7 @@ package com.hnnujw.course.ui.update
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -53,9 +54,9 @@ import java.util.Locale
  * 更新弹窗（液态玻璃外壳 + 参考项目的三段式信息布局）。
  *
  * 从「我的 → 检查更新」和应用启动时的自动检查两条路进来，行为一致：
- * 点「下载更新」后是**应用内下载**，不再把用户丢给浏览器 —— 浏览器会把 Gitee
- * 返回的 `Content-Type: application/zip` 当成扩展名依据，把 APK 存成压缩包。
- * 下载完成后先核对安装包，再唤起系统安装器。
+ * 点「下载更新」后是**应用内下载**，依次尝试 Gitee、GitHub 加速与 GitHub 直连，
+ * 不再把用户丢给浏览器 —— 浏览器会把 Gitee 返回的 `Content-Type: application/zip`
+ * 当成扩展名依据，把 APK 存成压缩包。下载完成后先核对安装包，再唤起系统安装器。
  *
  * 布局照参考项目（BiliPai 的 Material3 渲染器）的骨架重排，而不是整体搬：
  * - 标题左对齐 + 右侧关闭钮（原来是居中大图标 + 居中标题，占掉正文三分之一高度）；
@@ -67,8 +68,8 @@ import java.util.Locale
  * - 参考项目自带 `parseUpdateReleaseNotes` 那套 Heading/Bullet/Divider 解析器 —— 本项目
  *   已有 [MarkdownText] 直接吃 Markdown，再移植一套解析器等于同一件事两份实现；
  * - `LinearProgressIndicator` —— 本项目有玻璃质感的 [GlassProgressBar]，换掉反而更不像这个 App；
- * - 参考项目「正式版 / 测试版」两个渠道 —— Gitee 只有一个发布页，硬凑第二个按钮是骗人，
- *   这里给的是「浏览器打开直链 / 前往发布页」两个**真实可用**的出路。
+ * - 参考项目「正式版 / 测试版」两个渠道 —— 本项目没有测试版渠道，这里给的是
+ *   Gitee、GitHub 加速、GitHub 直连以及两个平台发布页这些**真实可用**的出路。
  *
  * 正文可滚动区高度按屏幕可用高算上限，保证短屏上主按钮始终完整可见 —— 更新提示里
  * 最重要的按钮被挤出屏幕，比正文少显示两行糟得多。
@@ -128,9 +129,27 @@ fun AppUpdateDialog(
             it.substringBefore('?').endsWith(".apk", ignoreCase = true)
         }
     }
+    // 新版本会带多条路线；旧数据没有 downloadRoutes 时退回单直链。
+    val apkRoutes = remember(info.downloadRoutes) {
+        info.downloadRoutes.filter { it.url.isNotBlank() }
+    }
+    val hasApk = apkRoutes.isNotEmpty() || directApkUrl != null
     // 版本卡里那行「安装包 xxx.apk」：从直链里摘文件名，摘不出来就不显示这行。
-    val assetName = remember(info.downloadUrl) {
-        directApkUrl?.substringBefore('?')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    val assetName = remember(apkRoutes, directApkUrl) {
+        (apkRoutes.firstOrNull()?.url ?: directApkUrl)
+            ?.substringBefore('?')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    }
+    // 其他下载渠道：每条可用直链 + 两个平台的发布页，保证两端同等可见。
+    val channelLinks = remember(apkRoutes, directApkUrl) {
+        buildList {
+            if (apkRoutes.isNotEmpty()) {
+                apkRoutes.forEach { add(it.route.label to it.url) }
+            } else {
+                directApkUrl?.let { add("安装包" to it) }
+            }
+            add("Gitee 发布页" to AppUpdateChecker.GITEE_RELEASE_PAGE)
+            add("GitHub 发布页" to AppUpdateChecker.GITHUB_RELEASE_PAGE)
+        }
     }
 
     fun openExternal(url: String) {
@@ -203,16 +222,19 @@ fun AppUpdateDialog(
     }
 
     fun startDownload() {
-        val url = directApkUrl
-        if (url == null) {
+        if (!hasApk) {
             // 兜底：没有可直连的 APK 资产，只能打开 Release 页让用户自己选。
             hint = "本次发布未提供安装包直链，已为你打开发布页面。"
-            openExternal(info.downloadUrl)
+            openExternal(info.releasePage)
             return
         }
         hint = null
         downloadJob = scope.launch {
-            val file = AppDownloader.download(context, url, info.versionName)
+            val file = if (apkRoutes.isNotEmpty()) {
+                AppDownloader.download(context, apkRoutes, info.versionName)
+            } else {
+                AppDownloader.download(context, directApkUrl!!, info.versionName)
+            }
             downloadJob = null
             if (file != null) {
                 readyApk = file
@@ -241,7 +263,7 @@ fun AppUpdateDialog(
      * 用户会卡在一个关不掉、也点不动的框里，比不弹这个版本还糟。所以只要真的
      * 无路可走，就把他放出去。
      */
-    val stuck = directApkUrl == null || failed != null || blockedPermanently || integrityFailures >= 2
+    val stuck = !hasApk || failed != null || blockedPermanently || integrityFailures >= 2
     val dismissible = !info.forceUpdate || stuck
 
     // 状态卡只在有状态可讲时出现：刚打开、什么都没发生时不该先摆一张空卡。
@@ -319,7 +341,7 @@ fun AppUpdateDialog(
                     }
                     readyApk != null -> "安装更新"
                     failed != null -> "重新下载"
-                    directApkUrl == null -> "前往下载"
+                    !hasApk -> "前往下载"
                     else -> "下载更新"
                 },
                 onClick = {
@@ -372,8 +394,8 @@ fun AppUpdateDialog(
                 ReleaseNotes(notes = info.notes)
             }
             DownloadChannels(
-                onOpenDirect = { openExternal(info.downloadUrl) },
-                onOpenReleasePage = { openExternal(AppUpdateChecker.RELEASE_PAGE) }
+                channels = channelLinks,
+                onOpen = { openExternal(it) }
             )
         }
     }
@@ -604,14 +626,13 @@ private fun ReleaseNotes(notes: String) {
 /**
  * 其他下载渠道。
  *
- * 参考项目在这里放「正式版 / 测试版」两个 GitHub 渠道；本项目只有一个 Gitee 发布页，
- * 所以给的是「浏览器打开直链」与「前往发布页」—— 两个都是真能点通的路，
- * 对应内置下载器不合用（比如公司网络拦了直连）时的两种退路。
+ * Gitee、GitHub 加速、GitHub 直连与两个平台的发布页并列展示，
+ * 对应内置下载器不合用（比如网络拦了某条线路）时的退路。
  */
 @Composable
 private fun DownloadChannels(
-    onOpenDirect: () -> Unit,
-    onOpenReleasePage: () -> Unit
+    channels: List<Pair<String, String>>,
+    onOpen: (String) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -622,25 +643,29 @@ private fun DownloadChannels(
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(
-                onClick = onOpenDirect,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
+        channels.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(text = "浏览器打开", fontSize = 13.sp, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onOpenReleasePage,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-            ) {
-                Text(text = "前往发布页", fontSize = 13.sp, maxLines = 1)
+                rowItems.forEach { (label, url) ->
+                    OutlinedButton(
+                        onClick = { onOpen(url) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (rowItems.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }

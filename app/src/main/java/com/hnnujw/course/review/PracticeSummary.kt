@@ -40,13 +40,14 @@ data class PracticeSummary(
     val durationMinutes: Int
         get() = if (durationSeconds <= 0) 0 else (durationSeconds + 59) / 60
 
-    /** 已判分的题数（对 + 错）。正确率与鼓励语都以它为分母。 */
+    /** 已计分的题数（对 + 错）；限时考试会把未作答并入错题，因此等于总题数。 */
     val judged: Int get() = correct + wrong
 
     /**
      * 正确率（0..100）。
      *
-     * ⚠️ 分母是 [judged] 而**不是** `total`：没答的题不该被算成答错。
+     * 分母是 [judged]：普通练习只按已判分题计算；限时考试把未作答计错，
+     * 所以分母等于整张试卷的总题数。
      * 一题都没判分时返回 0（不抛、不出 NaN）。
      */
     val accuracyPercent: Int get() = accuracyPercent(correct, judged)
@@ -58,8 +59,13 @@ data class PracticeSummary(
         else -> "练习完成"
     }
 
-    /** 一句鼓励语。分档规则见 [encouragementFor]。 */
-    val encouragement: String get() = encouragementFor(accuracyPercent, judged, total)
+    /** 一句鼓励语。限时考试有空白题时明确说明已按错题计入。 */
+    val encouragement: String
+        get() = if (timed && unjudged > 0) {
+            "有 $unjudged 题未作答，已按答错计入成绩。看完错题解析再来一轮。"
+        } else {
+            encouragementFor(accuracyPercent, judged, total)
+        }
 
     /** 用时文案（`mm:ss`，满一小时走 `h:mm:ss`）。复用倒计时的格式化，两处口径一致。 */
     val elapsedLabel: String get() = formatRemaining(elapsedSeconds)
@@ -71,7 +77,9 @@ data class PracticeSummary(
      */
     val tallyLabel: String get() = buildString {
         append("共 $total 题 · 答对 $correct · 答错 $wrong")
-        if (unjudged > 0) append(" · 未作答 $unjudged")
+        if (unjudged > 0) {
+            if (timed) append("（含未作答 $unjudged）") else append(" · 未作答 $unjudged")
+        }
     }
 }
 
@@ -81,15 +89,23 @@ fun practiceSummaryOf(
     elapsedSeconds: Int,
     durationSeconds: Int = 0,
     timedOut: Boolean = false
-): PracticeSummary = PracticeSummary(
-    total = result.total,
-    correct = result.correct,
-    wrong = result.wrong,
-    unjudged = result.unjudged,
-    elapsedSeconds = elapsedSeconds.coerceAtLeast(0),
-    durationSeconds = durationSeconds.coerceAtLeast(0),
-    timedOut = timedOut
-)
+): PracticeSummary {
+    val safeDuration = durationSeconds.coerceAtLeast(0)
+    return PracticeSummary(
+        total = result.total,
+        correct = result.correct,
+        // 限时考试：未作答一律并入答错，正确率分母固定为总题数。
+        wrong = if (safeDuration > 0) {
+            (result.total - result.correct).coerceAtLeast(0)
+        } else {
+            result.wrong
+        },
+        unjudged = result.unjudged,
+        elapsedSeconds = elapsedSeconds.coerceAtLeast(0),
+        durationSeconds = safeDuration,
+        timedOut = timedOut
+    )
+}
 
 /**
  * 本次用时（秒）。

@@ -100,7 +100,7 @@ fun FontSettingsDialog(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = "切换立即生效；导入的字体保存在应用内，卸载重装后需重新导入。",
+                    text = "导入字体仅保存在本机，卸载后需重新导入。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
@@ -126,7 +126,7 @@ fun FontSettingsDialog(onDismiss: () -> Unit) {
                 preview = if (customFamily != null) {
                     AppearanceSettingsManager.customFontName
                 } else {
-                    "未导入 · 点击选择手机中的 ttf / otf 字体文件"
+                    "未导入 · 点击选择"
                 },
                 previewFamily = customFamily ?: FontFamily.Default,
                 onClick = {

@@ -124,7 +124,7 @@
 
 - 登录页一键测试主站与备用入口的连通性，连不上时直接告诉你卡在哪一环（DNS / 超时 / 证书）
 - 应用内置用户手册（「我的」→ 用户手册），离线可读，主题跟随应用
-- 应用内更新：启动时自动检查（6 小时节流），发现新版本弹出液态玻璃提示，点一下由应用自己下载安装包并唤起系统安装器 —— 不经过浏览器，也就不会出现"下载下来是个压缩包"；退到后台后每天还会自动查一次，发现新版本直接发系统通知
+- 应用内更新：启动时自动检查（6 小时节流），并行查询 Gitee 与 GitHub 的最新 Release，发现新版本弹出液态玻璃提示，点一下由应用自己下载安装包并唤起系统安装器（依次尝试 Gitee、GitHub 加速、GitHub 直连）—— 不经过浏览器，也就不会出现"下载下来是个压缩包"；退到后台后每天还会自动查一次，发现新版本直接发系统通知
 - 公告中心带未读红点，重要公告启动时以弹窗触达；反馈可发作者邮箱（「我的」→ 联系开发者），进不去 GitHub 的同学也可以加入 QQ 频道 **pd32446534**
 - 最多使用 3 个学生账号
 
@@ -191,7 +191,7 @@ cd hnnu-jiaowu-app
 
 ## 技术栈
 
-Kotlin + Jetpack Compose（Material 3）。玻璃渲染用 Kyant Backdrop 2.0，`blur + lens + vibrancy` 三层，按设备能力分档，低端机降级到透镜采样。动效走 Compose Animation，spring/tween 曲线全收在 `MotionTokens` 里。网络 OkHttp + Coroutines，HTML 用 Jsoup 解析。桌面组件走标准 `AppWidgetProvider` + `RemoteViews`，渲染逻辑抽成纯函数以便单测；应用内的卡片与桌面卡片共用同一层数据装配，同一个数字在哪儿都一样。应用内更新由自带的下载器（OkHttp 流式下载 + FileProvider 唤起安装器）完成。安装包在本地构建后发布到 Gitee Release。
+Kotlin + Jetpack Compose（Material 3）。玻璃渲染用 Kyant Backdrop 2.0，`blur + lens + vibrancy` 三层，按设备能力分档，低端机降级到透镜采样。动效走 Compose Animation，spring/tween 曲线全收在 `MotionTokens` 里。网络 OkHttp + Coroutines，HTML 用 Jsoup 解析。桌面组件走标准 `AppWidgetProvider` + `RemoteViews`，渲染逻辑抽成纯函数以便单测；应用内的卡片与桌面卡片共用同一层数据装配，同一个数字在哪儿都一样。应用内更新由自带的下载器（OkHttp 流式下载 + FileProvider 唤起安装器）完成。安装包在本地构建后同时发布到 Gitee Release 与 GitHub Release。
 
 ---
 

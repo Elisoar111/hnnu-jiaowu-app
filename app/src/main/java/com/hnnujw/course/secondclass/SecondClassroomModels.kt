@@ -334,7 +334,23 @@ data class SecondClassApplication(
     /** 必修 / 选修（`projectLimitType.name`）。 */
     val limitTypeName: String,
 ) {
-    val statusLabel: String get() = if (status > 0) "状态 $status" else "未知"
+    val statusLabel: String get() = when (status) {
+        0 -> "已撤销"
+        1 -> "待审核"
+        2 -> "已通过"
+        3 -> "被驳回"
+        else -> "状态 $status"
+    }
+
+    /**
+     * 站点「我的申报」行内的操作条件（chunk223 实测）：
+     * 待审核（1）可撤销 / 修改；已撤销（0）与被驳回（3）可删除；已通过（2）只能看。
+     */
+    val canRepeal: Boolean get() = status == 1
+
+    val canModify: Boolean get() = status == 1
+
+    val canDelete: Boolean get() = status == 0 || status == 3
 
     /** 列表 key：同一项目可能有多档，只有 id 唯一。 */
     val identity: String get() = id.toString()
@@ -382,14 +398,47 @@ data class SecondClassDeclareOption(
     /** 认定学时。 */
     val hours: Double = 0.0,
     /**
-     * 申请次数限制标识：0 = 不限；1 = 本学期已满；2 = 本学年已满。
-     * 站点选中该项时直接 toast「本学期申请已达最大次数」—— 这里照搬该判定。
+     * 可申报范围：1 = 本学期、2 = 本学年、3 = 在校期。
+     * 站点选中已满档位时提示「本学期申请已达最大次数」就是用它拼的（chunk225）。
      */
-    val awardsValid: Int = 0,
+    val awardsValid: Int = 1,
+    /** 该档位已申报次数（`applyCount`，实测与 applyNumber 同缺省为 0）。 */
+    val applyCount: Int = 0,
+    /** 该档位可申报次数上限（`applyNumber`，实测「参加者」= 1、「校级一等奖」= 5）。 */
+    val applyNumber: Int = 0,
 ) {
+    val awardsValidLabel: String get() = when (awardsValid) {
+        1 -> "本学期"
+        2 -> "本学年"
+        3 -> "在校期"
+        else -> ""
+    }
+
+    /** 次数用完：站点据此禁用该档位并提示「…申请已达最大次数」。 */
+    val exhausted: Boolean get() = applyNumber > 0 && applyCount >= applyNumber
+
+    val quotaLabel: String get() = if (applyNumber > 0) applyCount.toString() + "/" + applyNumber else ""
+
+    /** 学时文案：站点是浮点（1.0 / 7.0），整数时不带多余的 `.0`。 */
+    val hoursText: String
+        get() = if (hours == hours.toLong().toDouble()) hours.toLong().toString() else hours.toString()
+
+    /**
+     * 名额说明：`本学期已报 1/5`。`applyNumber` 为 0 说明站点没给上限，此时返回空串。
+     *
+     * 站点在档位滚轮里直接把满额的档位置灰、点了提示「…申请已达最大次数」，所以这里
+     * 除了展示还提供了 [exhausted] 供界面过滤。
+     */
+    val quotaHint: String
+        get() = when {
+            applyNumber <= 0 -> ""
+            exhausted -> awardsValidLabel + "已报 " + quotaLabel + "，已满"
+            else -> awardsValidLabel + "已报 " + quotaLabel + "，还可报 " + (applyNumber - applyCount) + " 次"
+        }
+
     val label: String get() = buildString {
         append(name)
-        if (hours > 0) append("（").append(hours).append("学时）")
+        if (hours > 0) append("（").append(hoursText).append(" 学时）")
     }
 }
 
@@ -402,7 +451,47 @@ data class SecondClassDeclareProjectDetail(
     val options: List<SecondClassDeclareOption> = emptyList(),
 ) {
     val optionLabel: String get() = if (options.isEmpty()) "无" else options.size.toString()
+
+    /**
+     * 从「填写说明」里抽出可当关联活动去搜的名字。
+     *
+     * 说明里通常长这样：「B类：具体包括全国大学生数学建模竞赛、中国MEMS传感器应用大赛、…等；
+     * 受到校级及以上表彰」。这些都是竞赛名，用户填关联活动时基本就是要在其中挑一个，
+     * 但站点要求关联活动必须是**已存在的活动 id**（提交的是 relateActivityId + 名字），
+     * 所以这里只把名字当作搜索词，不能直接当结果填进表单。
+     *
+     * @return 去重后的候选名，最多 12 个；说明里没写名字时返回空表（界面就不显示这一栏）。
+     */
+    fun activityCandidates(): List<String> {
+        if (explains.isBlank()) return emptyList()
+        // 只取「包括 …」之后的部分，避免把「B类」「受到校级及以上表彰」这类说明当成活动名。
+        val body = explains.substringAfterLast("包括", explains).ifBlank { explains }
+        return body
+            .split('、', '，', ',', '；', ';', '。', '\n')
+            .asSequence()
+            .map { it.trim().trimStart(':', '：').trim() }
+            .map { it.removeSuffix("等").removeSuffix("等等").trim() }
+            .filter { it.length in 4..30 }
+            // 说明里除了名字还有规则句（「相同类别只积最高分」「受到校级及以上表彰」），
+            // 只留下看着像活动名的：含活动类词根，且不带规则语气。
+            .filter { name ->
+                ACTIVITY_WORDS.any { name.contains(it) } &&
+                    RULE_WORDS.none { name.contains(it) }
+            }
+            .distinct()
+            .take(12)
+            .toList()
+    }
 }
+
+/** 「填写说明」里算得上活动名的词根，用来把规则句筛掉。 */
+private val ACTIVITY_WORDS = listOf(
+    "竞赛", "大赛", "比赛", "活动", "项目", "计划", "论坛", "讲座", "培训",
+    "实践", "志愿", "服务", "社团", "杯", "评比", "评选", "展演", "会议",
+)
+
+/** 规则句常见的语气词，命中就不当活动名。 */
+private val RULE_WORDS = listOf("只积", "只计", "不计", "须", "应当", "予以", "表彰", "同一类别")
 
 /** 已上传的证明材料（提交载荷 `subData.urls[]` 的一项，字段与站点完全一致）。 */
 data class SecondClassDeclareMaterial(
@@ -443,3 +532,71 @@ data class SecondClassDeclareSubmission(
     /** 证明材料（站点校验：必须至少 1 份）。 */
     val materials: List<SecondClassDeclareMaterial> = emptyList(),
 )
+
+/**
+ * 审批轨迹的一步（`/project/apply/info_3_0_1` 的 `project.flowRecordList` 项）。
+ *
+ * 实测一条被驳回的记录会给出 3 步：班级指导老师待审 → 学院通过 → 校级驳回，
+ * 每步带审批人（`auditUser`，形如「俞勇 - 101077」「所在班级 - 指导老师」）、
+ * 结论（`auditStatus`，与申报记录状态同一套码）和意见（`auditRemark`，可能为 null）。
+ */
+data class SecondClassAuditRecord(
+    val time: Long = 0L,
+    val auditUser: String = "",
+    val status: Int = 0,
+    val remark: String = "",
+) {
+    val statusLabel: String get() = when (status) {
+        0 -> "已撤销"
+        1 -> "待审核"
+        2 -> "已通过"
+        3 -> "已驳回"
+        else -> ""
+    }
+}
+
+/**
+ * 一条申报记录的完整详情（`GET /project/apply/info_3_0_1?id=`）。
+ *
+ * 站点「我的申报」点进详情看的就是它：总结报告、审批轨迹、证明材料都在这里，
+ * 而列表接口（`/project/request/list1`）只给一行摘要。
+ */
+data class SecondClassApplicationDetail(
+    val id: Int = 0,
+    val status: Int = 0,
+    val projectName: String = "",
+    val optionName: String = "",
+    val classifyName: String = "",
+    val limitTypeName: String = "",
+    /** 认定学时：通过后站点回填 `hours`，未通过时为 null（这里落 0）。 */
+    val hours: Double = 0.0,
+    /** 该档位的默认学时（`defaultHours`），未通过时界面用它说明「通过后可得」。 */
+    val defaultHours: Double = 0.0,
+    val report: String = "",
+    /** 最近一次审核意见（`auditRemark`；被驳回时就是驳回理由）。 */
+    val auditRemark: String = "",
+    val startTime: Long = 0L,
+    val endTime: Long = 0L,
+    /** 提交时间（`ctime`）。 */
+    val createTime: Long = 0L,
+    /** 关联活动名（可选，站点允许为空）。 */
+    val relateActivityName: String = "",
+    /** 参与次数（站点固定 1，学生端不可改）。 */
+    val joinNumber: Int = 1,
+    val materials: List<SecondClassDeclareMaterial> = emptyList(),
+    val flow: List<SecondClassAuditRecord> = emptyList(),
+) {
+    val statusLabel: String get() = when (status) {
+        0 -> "已撤销"
+        1 -> "待审核"
+        2 -> "已通过"
+        3 -> "被驳回"
+        else -> "状态 " + status
+    }
+
+    val canRepeal: Boolean get() = status == 1
+
+    val canModify: Boolean get() = status == 1
+
+    val canDelete: Boolean get() = status == 0 || status == 3
+}

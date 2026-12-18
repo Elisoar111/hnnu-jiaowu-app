@@ -458,6 +458,22 @@ class ReviewDatabase private constructor(context: Context) :
     }
 
     /**
+     * 按**插入顺序（rowid）**返回全库的「章节 → qid」列表，给「题型 → 每 50 题一组」分组用。
+     *
+     * 不能用 [listQuestions] 的 qid 排序：qid 是字符串，"10" 会排在 "2" 前面，分组就乱了。
+     * rowid 是导入时的原始顺序，稳定。
+     */
+    fun questionIdsInOrder(bankId: String): List<Pair<String, String>> =
+        readableDatabase.rawQuery(
+            "SELECT chapter, qid FROM questions WHERE bank_id = ? ORDER BY rowid",
+            arrayOf(bankId)
+        ).use { c ->
+            val out = ArrayList<Pair<String, String>>()
+            while (c.moveToNext()) out.add(c.getString(0) to c.getString(1))
+            out
+        }
+
+    /**
      * 按条件抽题。
      *
      * @param mode 练习模式，见 [ReviewMode]。
@@ -467,6 +483,8 @@ class ReviewDatabase private constructor(context: Context) :
     fun pickQuestions(
         bankId: String? = null,
         chapters: List<String> = emptyList(),
+        /** 只抽这些 qid（「题型 → 每 50 题一组」的分组选择）；空列表 = 不按 qid 过滤。 */
+        qids: List<String> = emptyList(),
         mode: ReviewMode = ReviewMode.SEQUENTIAL,
         onlyWrong: Boolean = false,
         onlyFavorite: Boolean = false,
@@ -482,12 +500,27 @@ class ReviewDatabase private constructor(context: Context) :
         val where = ArrayList<String>()
         val args = ArrayList<String>()
         if (bankId != null) { where.add("bank_id = ?"); args.add(bankId) }
-        // 多选章节：展开成 `chapter IN (?, ?, …)`。不用 `IN (…)` 拼字面量 —— 章节名里
-        // 有引号（内置题库就有「第七章 “三个代表”重要思想」），拼进 SQL 会语法错误。
+        // 多选章节：逐项参数化，不把章节名拼进 SQL（里面有引号）。
+        // 错题本把空章节显示成 [UNCHAPTERED_LABEL]；它只是展示名，真正查库时
+        // 要匹配 `chapter` 为空的数据，不能拿字面量去查同名章节。
         val picked = chapters.filter { it.isNotBlank() }
         if (picked.isNotEmpty()) {
-            where.add("chapter IN (" + picked.joinToString(", ") { "?" } + ")")
-            args.addAll(picked)
+            val clauses = ArrayList<String>()
+            for (name in picked) {
+                if (name == UNCHAPTERED_LABEL) {
+                    clauses.add("(chapter IS NULL OR TRIM(chapter) = '')")
+                } else {
+                    clauses.add("chapter = ?")
+                    args.add(name)
+                }
+            }
+            where.add("(" + clauses.joinToString(" OR ") + ")")
+        }
+        // 分组选择：按 qid 白名单过滤（与 chapters 同时给时是 AND）。
+        val pickedQids = qids.filter { it.isNotBlank() }
+        if (pickedQids.isNotEmpty()) {
+            where.add("qid IN (" + pickedQids.joinToString(", ") { "?" } + ")")
+            args.addAll(pickedQids)
         }
         if (dueOnly) {
             // 到期口径与 ReviewScheduling.isDue 一致：due_at=0（未排期）也算到期。

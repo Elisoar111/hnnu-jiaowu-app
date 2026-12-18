@@ -116,7 +116,7 @@ fun ReviewHomeScreen(
 
     GlassPageScaffold(
         title = "题库练习",
-        subtitle = "我的题库 ${mine.size} 个 · 仓库 $warehouseCount 个",
+        subtitle = "我的 ${mine.size} · 仓库 $warehouseCount",
         onBack = onBack
     ) { padding ->
         LazyColumn(
@@ -148,7 +148,7 @@ fun ReviewHomeScreen(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "跨全部题库 · 待掌握 $totalWrong 题",
+                            text = "待掌握 $totalWrong 题",
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
                             color = MaterialTheme.colorScheme.primary
@@ -190,18 +190,10 @@ fun ReviewHomeScreen(
             if (mine.isEmpty()) {
                 item {
                     EmptyHint(
-                        "还没有取出任何题库。点右上角「题库仓库」进去，从里面取一个出来就能开始练习。"
+                        "暂无题库，请先到题库仓库添加"
                     )
                 }
             } else {
-                item {
-                    Text(
-                        text = "长按拖动或用右侧箭头调整顺序；顺序会保存。",
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 items(mine, key = { "mine:${it.id}" }) { bank ->
                     val position = mine.indexOfFirst { it.id == bank.id }
                     MyBankRow(
@@ -415,9 +407,9 @@ private fun AiEntryRow(context: Context, onOpenSettings: () -> Unit) {
             Spacer(Modifier.height(2.dp))
             Text(
                 text = if (configured) {
-                    "已配置，答题时可让 AI 讲解题目。"
+                    "已配置"
                 } else {
-                    "配置 DeepSeek 的 API Key，答题时可让 AI 讲解题目。"
+                    "未配置"
                 },
                 fontSize = 13.sp,
                 lineHeight = 18.sp,

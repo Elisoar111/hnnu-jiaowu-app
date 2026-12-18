@@ -84,11 +84,11 @@ class DemoBankAssetTest {
         )
     }
 
-    // ── 四份正式内置库 ──────────────────────────────────────────────────
+    // ── 五份正式内置库 ──────────────────────────────────────────────────
 
     @Test
-    fun `四份正式内置库的资产都存在且题数对得上`() {
-        assertEquals(4, BundledBanks.SPECS.size)
+    fun `五份正式内置库的资产都存在且题数对得上`() {
+        assertEquals(5, BundledBanks.SPECS.size)
         BundledBanks.SPECS.forEach { spec ->
             val bank = parseJsonBank(loadAsset(spec.assetPath))
             assertEquals("「${spec.bankName}」有被跳过的题：${bank.errors}", 0, bank.errors.size)
@@ -99,7 +99,7 @@ class DemoBankAssetTest {
     }
 
     @Test
-    fun `TOTAL_QUESTION_COUNT 等于四份正式库之和`() {
+    fun `TOTAL_QUESTION_COUNT 等于五份正式库之和`() {
         val sum = BundledBanks.SPECS.sumOf { it.expectedCount }
         assertEquals(BundledBanks.TOTAL_QUESTION_COUNT, sum)
         // 演示题库**不计入**这个数：它是新手指引，不是"内置题库"的规模。

@@ -198,7 +198,7 @@ class ExamTimerTest {
     }
 
     @Test
-    fun `超时交卷时没碰过的题仍计为未作答`() {
+    fun `超时交卷时没碰过的题计为未作答并计入错题`() {
         val session = PracticeSession(
             listOf(question("1"), question("2"), question("3")),
             timing = ExamTiming(60),
@@ -208,17 +208,18 @@ class ExamTimerTest {
         session.select(session.questions[0], "A")
         session.judge(session.questions[0])
 
-        // 交卷（到点自动 / 手动是同一条路径）：没碰过的题不该被补判成错。
+        // 交卷（到点自动 / 手动是同一条路径）：没碰过的题不补判，但考试口径计入错题。
         assertEquals(emptyList<ReviewQuestion>(), session.judgePending())
 
         val result = session.result()
         assertEquals(3, result.total)
         assertEquals(1, result.answered)
         assertEquals(1, result.correct)
-        assertEquals(0, result.wrong)
-        // 没碰过的两题计为未作答 —— 不算错，正确率分母仍是已判分的 1 题。
+        assertEquals(2, result.wrong)
+        // 两题仍标记未作答，但考试按总题数计错、正确率分母固定为整张试卷。
         assertEquals(2, result.unjudged)
-        assertEquals(1f, result.accuracy, 0.0001f)
+        assertEquals(1f / 3f, result.accuracy, 0.0001f)
+        assertTrue(result.unansweredAsWrong)
     }
 
     @Test
@@ -242,8 +243,9 @@ class ExamTimerTest {
         val result = session.result()
         assertEquals(2, result.answered)
         assertEquals(1, result.correct)
-        assertEquals(1, result.wrong)   // 补判进来了
+        assertEquals(2, result.wrong)    // 补判的错题 + 没碰过的第 3 题
         assertEquals(1, result.unjudged) // 只有真没碰过的第 3 题
+        assertEquals(1f / 3f, result.accuracy, 0.0001f)
     }
 
     @Test

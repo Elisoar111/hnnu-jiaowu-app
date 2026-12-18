@@ -6,7 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 随包内置题库（`assets/review/` 下的 4 份 JSON）。
+ * 随包内置题库（`assets/review/` 下的 5 份 JSON）。
  *
  * 🔴 2026-10 起**不再自动全量导入**。上一版的行为是"首次进复习页且一个题库都没有时，
  * 把 4 个内置库全部导入"，结果是用户一进来就被塞了 1059 道题，没有选择余地。
@@ -45,7 +45,7 @@ object BundledBanks {
     )
 
     /**
-     * 四个内置库，共 1059 题。
+     * 五个内置库，共 1493 题。
      *
      * 名称与各 JSON 内的 `name` 字段逐字一致（含全角括号），
      * 改名字会让 [pendingSpecs] 的去重失效，进而触发覆盖导入。
@@ -57,7 +57,8 @@ object BundledBanks {
         Spec("review/mao_zhuyi_principles.json", "马克思主义基本原理", 300),
         Spec("review/sixiang_dedao_fazhi.json", "思想道德与法治", 258),
         Spec("review/mao_ze_lishi.json", "中国近现代史纲要", 320),
-        Spec("review/mao_gai_dan_xuan.json", "毛泽东思想和中国特色社会主义理论体系概论", 181)
+        Spec("review/mao_gai_dan_xuan.json", "毛泽东思想和中国特色社会主义理论体系概论", 181),
+        Spec("review/java_programming_tutorial.json", "Java程序设计教程", 434)
     )
 
     /**
@@ -114,7 +115,7 @@ object BundledBanks {
     )
 
     /**
-     * 随包内置题目的总数（**四个正式库之和，不含演示题库**）。
+     * 随包内置题目的总数（**五个正式库之和，不含演示题库**）。
      *
      * 从 [SPECS] 现算而不是写死一个数字：题库 JSON 更新后，硬编码的值不会跟着变，
      * 界面上「已内置 N 题」就会长期说错话，而且错得很安静。

@@ -85,7 +85,7 @@ fun NavBarSettingsDialog(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "调整顺序、收起不常用的页面，「我的」始终保留",
+                text = "自定义底栏布局",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -141,9 +141,7 @@ fun NavBarSettingsDialog(
             ) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(
-                        text = "当前保留 ${items.size} / ${StartupPage.entries.size} 项。" +
-                            "底栏至少保留 ${NavBarLayout.MIN_ITEMS} 项，「我的」不可移除 —— " +
-                            "否则改坏了就再也进不来这里。",
+                text = "已保留 ${items.size} / ${StartupPage.entries.size} 项，至少保留 ${NavBarLayout.MIN_ITEMS} 项。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp

@@ -98,7 +98,7 @@ fun SystemCredentialsPanel(
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "四套系统各自保存，互不影响；已保存的密码不回显，只能覆盖或清除。",
+                    text = "各系统密码独立保存，已保存密码不回显。",
             fontSize = 11.sp,
             lineHeight = 15.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -152,10 +152,10 @@ internal enum class SystemKind(
     val supportsPassword: Boolean,
     val defaultHint: String,
 ) {
-    Academic("教务系统", Icons.Filled.School, Color(0xFF32ADE6), true, "正方教务的登录密码，改了会影响课程/成绩同步"),
-    SecondClass("第二课堂", Icons.Outlined.AccountBalance, Color(0xFFFF9500), true, "默认是「学号 + &Zhtx」，首次登录后建议改成和教务一致"),
-    Xuegong("学工系统", Icons.Outlined.Badge, Color(0xFF30D158), true, "学工系统的密码，用于免输入静默登录"),
-    Ykt("一卡通", Icons.Outlined.CreditCard, Color(0xFFBF5AF2), false, "统一身份认证（CAS）换票登录，本应用不保存一卡通密码");
+            Academic("教务系统", Icons.Filled.School, Color(0xFF32ADE6), true, "修改后会影响课程与成绩同步"),
+            SecondClass("第二课堂", Icons.Outlined.AccountBalance, Color(0xFFFF9500), true, "初始密码为「学号 + &Zhtx」"),
+            Xuegong("学工系统", Icons.Outlined.Badge, Color(0xFF30D158), true, "用于静默登录"),
+            Ykt("一卡通", Icons.Outlined.CreditCard, Color(0xFFBF5AF2), false, "统一身份认证登录，不保存密码");
 
     /** 读一次当前状态；不做任何网络请求。 */
     fun describe(context: android.content.Context, accountKey: String, studentId: String): SystemCredentialRow {

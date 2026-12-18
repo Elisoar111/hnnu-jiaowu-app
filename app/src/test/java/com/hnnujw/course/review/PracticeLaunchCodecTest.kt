@@ -58,14 +58,16 @@ class PracticeLaunchCodecTest {
     /**
      * 字段数对不上必须拒收：宁可让用户重新开练，也不能错位读出一个错误的练习模式。
      *
-     * 当前格式是 9 位（末位是考试抽题数量）。8 位的旧串是**兼容**的（按"全部题目"解），
-     * 所以这里拿 10 位来钉"多出来的脏数据一律拒收"。
+     * 当前格式是 12 位（末两位是题型配额与考试随机种子）。8/9/10 位的旧串是**兼容**的，
+     * 所以这里拿 11/13 位来钉"多出来的脏数据一律拒收"。
      */
     @Test
     fun `字段数对不上的串被拒收`() {
-        val tooMany = listOf("b1", "第一章", "RANDOM", "false", "false", "false", "0", "false", "0", "false")
+        val tooMany = listOf("b1", "第一章", "RANDOM", "false", "false", "false", "0", "false", "0", "false", "false")
             .joinToString("\u001E")
         assertNull(PracticeLaunch.decode(tooMany))
+        val thirteen = tooMany + "\u001E" + "false" + "\u001E" + "false"
+        assertNull(PracticeLaunch.decode(thirteen))
         val tooFew = listOf("b1", "第一章", "RANDOM", "false", "false", "false", "0")
             .joinToString("\u001E")
         assertNull(PracticeLaunch.decode(tooFew))
@@ -83,8 +85,29 @@ class PracticeLaunchCodecTest {
 
     /** 考试抽题数量必须原样往返 —— 否则进程重建后会重抽成另一批题。 */
     @Test
+    fun `分组题号能往返`() {
+        val o = PracticeLaunch(bankId = "b1", questionIds = listOf("1", "2", "50"))
+        assertEquals(o, PracticeLaunch.decode(o.encode()))
+    }
+
+    @Test
     fun `考试抽题数量能往返`() {
         val o = PracticeLaunch(bankId = "b1", durationSeconds = 600, questionLimit = 20)
+        assertEquals(o, PracticeLaunch.decode(o.encode()))
+    }
+
+    @Test
+    fun `按题型配额与考试种子能往返`() {
+        val o = PracticeLaunch(
+            bankId = "b1",
+            durationSeconds = 3600,
+            examQuotas = listOf(
+                ExamQuota("单项选择题", 20),
+                ExamQuota("第七章 “三个代表”重要思想", 5),
+                ExamQuota("填空题", 10)
+            ),
+            examSeed = 987654321L
+        )
         assertEquals(o, PracticeLaunch.decode(o.encode()))
     }
 

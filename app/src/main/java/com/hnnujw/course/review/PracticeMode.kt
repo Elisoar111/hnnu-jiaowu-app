@@ -34,8 +34,8 @@ enum class PracticeModeOption(val label: String) {
         SHUFFLED -> "打乱**题目**的出现顺序，不限时。" +
             "（与下面「选项乱序」不同 —— 那个打乱的是同一道题里 A/B/C/D 的排列。）"
         EXAM -> "限时 ${durationLabel(durationMinutes)}" +
-            (if (questionLimit > 0) "，从题库里抽 ${questionLimit} 题" else "，整个题库都考") +
-            "，到点自动交卷；未作答的题记为未作答，不算答错。"
+            (if (questionLimit > 0) "，按题型随机抽 ${questionLimit} 题" else "，随机打乱整个考试范围") +
+            "；每次开考重新抽题，到点自动交卷，未作答的题不算答错。"
         MEMORIZE -> "直接显示答案，不计入统计 —— 不进错题本、也不影响掌握度。"
     }
 }

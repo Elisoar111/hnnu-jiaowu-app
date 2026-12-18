@@ -176,8 +176,8 @@ fun GradesScreen(
     val isRefreshing = semesterIsLoading || overallIsLoading || examIsLoading
     val subtitle = when (currentTab) {
         0 -> "${semesterGrades.size} 门课程"
-        1 -> "累计成绩与分布概览"
-        else -> "近期考试安排"
+        1 -> "累计成绩"
+        else -> "考试安排"
     }
 
     // 每个 tab 一份滚动位置：共用一份会让切 tab 时另一页的位置被顶掉，
@@ -852,7 +852,7 @@ private fun ExamScheduleContent(
             ) {
                 SystemEmptyState(
                     title = if (error.isNotBlank()) "考试安排加载失败" else "暂无考试安排",
-                    message = error.ifBlank { "可以手动添加考试，也可以刷新获取教务的考试信息" },
+                    message = error.ifBlank { "可手动添加考试或刷新同步。" },
                     action = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SystemPrimaryButton(text = "添加考试", onClick = addExam)
@@ -889,9 +889,9 @@ private fun ExamScheduleContent(
                         SystemSectionHeader(
                             title = "考试列表",
                             subtitle = if (sortIndex == 1) {
-                                "按考试时间排序，临近的排最前；点卡片可以修改"
+                                "按考试时间排序"
                             } else {
-                                "默认顺序（教务同步顺序）；点卡片可以修改"
+                                "教务同步顺序"
                             },
                             actionLabel = "添加考试",
                             onActionClick = addExam

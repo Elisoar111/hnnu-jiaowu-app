@@ -7,11 +7,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,8 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hnnujw.course.review.ALL_CHAPTERS_LABEL
 import com.hnnujw.course.review.CustomDurationMinutes
+import com.hnnujw.course.review.ExamQuota
 import com.hnnujw.course.review.ExamDurationPresetsMinutes
 import com.hnnujw.course.review.PracticeLaunch
 import com.hnnujw.course.review.PracticeModeOption
@@ -51,12 +53,15 @@ import com.hnnujw.course.review.ReviewDatabase
 import com.hnnujw.course.review.ReviewMode
 import com.hnnujw.course.review.ReviewPrefs
 import com.hnnujw.course.review.accuracyPercent
-import com.hnnujw.course.review.chapterSelectionLabel
+import com.hnnujw.course.review.buildQuestionGroups
+import com.hnnujw.course.review.defaultExamQuotas
+import com.hnnujw.course.review.examQuotaTotal
+import com.hnnujw.course.review.groupSelectionLabel
+import com.hnnujw.course.review.selectedGroupQuestionCount
+import com.hnnujw.course.review.selectedGroupQuestionIds
 import com.hnnujw.course.review.durationLabel
 import com.hnnujw.course.review.resolvePracticeParams
-import com.hnnujw.course.review.resolveSelectedChapters
-import com.hnnujw.course.review.selectedChapterQuestionCount
-import com.hnnujw.course.review.toggleChapterSelection
+import com.hnnujw.course.ui.screen.GlassFilterChip
 import com.hnnujw.course.ui.system.GlassLoadingState
 import com.hnnujw.course.ui.system.GlassOptionWheelDialog
 import com.hnnujw.course.ui.system.GlassPageScaffold
@@ -121,10 +126,15 @@ fun BankDetailScreen(
     var bankName by remember { mutableStateOf("") }
     var overview by remember { mutableStateOf<ReviewDatabase.Overview?>(null) }
     var chapters by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    var chapterQuestionIds by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
 
-    // 章节多选（空集 = 全部章节）与折叠状态都是界面状态。
-    var selectedChapters by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 「题型 → 分组」两级选择：activeChapter 是左侧正在看的题型；selectedGroupKeys 是已选分组。
+    // 空集 = 全部章节（不按分组过滤）。
+    var activeChapter by remember { mutableStateOf<String?>(null) }
+    var selectedGroupKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 在「全部章节」右侧的合并题型里选中的题型（只选题型，不跳转到分组）。
+    var selectedType by remember { mutableStateOf<String?>(null) }
     // 默认**折叠**：绝大多数人直接练全部章节，展开的章节列表只是把开练往下推。
     // 折叠头上已经写明"全部章节 · N 题"，要看章节点一下即可。
     var chaptersExpanded by remember { mutableStateOf(false) }
@@ -134,11 +144,10 @@ fun BankDetailScreen(
     var showModePicker by remember { mutableStateOf(false) }
     var showDurationPicker by remember { mutableStateOf(false) }
     var showCustomDurationPicker by remember { mutableStateOf(false) }
-    // 考试从题库里抽多少题（0 = 全部）。只对「考试」有意义，其余模式不看它。
-    var questionLimit by remember { mutableIntStateOf(0) }
-    // 抽题数量由用户直接填数字，不再走预设滚轮；limitInput 是输入框原文（空串 = 全部）。
-    var showLimitInput by remember { mutableStateOf(false) }
-    var limitInput by remember { mutableStateOf("") }
+    // 考试按题型组卷：显式配置为空时采用按题池均衡分配的推荐卷；
+    // 用户一旦在组卷弹窗里点确定，就保存一份完整的「题型 → 题数」。
+    var examCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var showExamBuilder by remember { mutableStateOf(false) }
     // 「选项乱序」是**偏好级**开关（存 ReviewPrefs），不是本轮参数 ——
     // 用户调一次就该一直生效，不该每轮重选。所以这里读一次、改动即落盘。
     var shuffleOptions by remember { mutableStateOf(ReviewPrefs.isShuffleOptions(context)) }
@@ -155,25 +164,107 @@ fun BankDetailScreen(
         overview = result.first
         chapters = result.second
         bankName = result.third
+        chapterQuestionIds = withContext(Dispatchers.IO) { db.questionIdsInOrder(bankId) }
         loaded = true
     }
 
     // —— 派生状态提前算：底部固定操作栏要用到它们（模式、范围、题数），
     // 不能再像上一版那样等进了 content lambda 才定义。
     val ov = overview
-    // 章节列表可能被重算，把选择里已经不存在的章节剔掉 —— 否则会显示"已选 2 章"
-    // 但实际只抽到 1 章的题。
-    val validChapters = remember(chapters, selectedChapters) {
-        selectedChapters.intersect(chapters.map { it.first }.toSet())
+    // 「题型 → 每 50 题一组」：由 DB 原始顺序的 chapter→qid 列表切出来。
+    val questionGroups = remember(chapterQuestionIds) { buildQuestionGroups(chapterQuestionIds) }
+    // 章节列表可能被重算：把已经不存在的分组 key 剔掉。
+    val validGroupKeys = remember(questionGroups, selectedGroupKeys) {
+        val all = questionGroups.values.flatten().map { it.key }.toSet()
+        selectedGroupKeys.intersect(all)
     }
-    val selectedCount = selectedChapterQuestionCount(chapters, validChapters)
+    val selectionLabel = when {
+        validGroupKeys.isNotEmpty() -> groupSelectionLabel(questionGroups, validGroupKeys)
+        activeChapter != null -> activeChapter!!
+        selectedType != null -> selectedType!!
+        else -> "全部章节"
+    }
+    val selectedGroupChapters = remember(validGroupKeys, questionGroups) {
+        questionGroups.values.flatten().filter { it.key in validGroupKeys }.map { it.chapter }.distinct()
+    }
+    val scopeChapters = when {
+        validGroupKeys.isNotEmpty() -> selectedGroupChapters
+        activeChapter != null -> listOf(activeChapter!!)
+        selectedType != null -> listOf(selectedType!!)
+        else -> emptyList()
+    }
+    val selectedCount = when {
+        validGroupKeys.isNotEmpty() -> selectedGroupQuestionCount(questionGroups, validGroupKeys)
+        activeChapter != null -> chapters.firstOrNull { it.first == activeChapter }?.second ?: 0
+        selectedType != null -> chapters.firstOrNull { it.first == selectedType }?.second ?: 0
+        else -> ov?.total ?: chapters.sumOf { it.second }
+    }
+    val scopeTypes: List<Pair<String, Int>> = remember(
+        validGroupKeys,
+        activeChapter,
+        selectedType,
+        chapters,
+        questionGroups
+    ) {
+        when {
+            validGroupKeys.isNotEmpty() -> {
+                val counts = LinkedHashMap<String, Int>()
+                questionGroups.values.flatten()
+                    .filter { it.key in validGroupKeys }
+                    .forEach { group ->
+                        counts[group.chapter] = (counts[group.chapter] ?: 0) + group.count
+                    }
+                counts.toList()
+            }
+            activeChapter != null -> listOfNotNull(
+                chapters.firstOrNull { it.first == activeChapter }?.let { it.first to it.second }
+            )
+            selectedType != null -> listOfNotNull(
+                chapters.firstOrNull { it.first == selectedType }?.let { it.first to it.second }
+            )
+            else -> chapters
+        }
+    }
+    // 换了考试范围后，旧的题型配额不能悄悄沿用；回到新范围的推荐卷。
+    LaunchedEffect(scopeTypes) {
+        examCounts = emptyMap()
+    }
+    val recommendedExamCounts = remember(scopeTypes) {
+        defaultExamQuotas(scopeTypes).associate { it.chapter to it.count }
+    }
+    val effectiveExamCounts = scopeTypes.associate { (chapter, available) ->
+        chapter to (examCounts[chapter] ?: recommendedExamCounts[chapter] ?: 0)
+            .coerceIn(0, available)
+    }
+    val examQuotas = scopeTypes.mapNotNull { (chapter, _) ->
+        val count = effectiveExamCounts[chapter] ?: 0
+        if (count > 0) ExamQuota(chapter, count) else null
+    }
+    val effectiveExamCount = examQuotaTotal(examQuotas)
     val mode = PracticeModeOption.entries[modeIndex.coerceIn(0, PracticeModeOption.entries.lastIndex)]
-    val params = resolvePracticeParams(mode, durationMinutes, questionLimit)
-    // 题数不可能超过当前章节选择里的题数：选了 5 题的章节却要抽 20 题时，
-    // 按钮上必须显示真实的 5，否则"开始练习（20 题）"点进去只有 5 题。
-    // 归一成 0 也算语义正确："要的比有的多"就是"全考"。
-    val effectiveLimit = if (questionLimit in 1 until selectedCount) questionLimit else 0
-    val effectiveCount = if (effectiveLimit > 0) effectiveLimit else selectedCount
+    val params = resolvePracticeParams(mode, durationMinutes, 0)
+    val isExam = mode.needsDuration
+    val examTypeCount = examQuotas.size
+    val canStart = selectedCount > 0 && (!isExam || effectiveExamCount > 0)
+    val selectedQids = selectedGroupQuestionIds(questionGroups, validGroupKeys)
+    val currentResume = resume?.takeIf { snapshot ->
+        val saved = snapshot.launch
+        val sameRange = saved.chapters.toSet() == scopeChapters.toSet() &&
+            saved.questionIds.toSet() == selectedQids.toSet()
+        val sameMode = if (isExam) {
+            saved.isTimedExam &&
+                saved.durationSeconds == params.durationSeconds &&
+                saved.examQuotas == examQuotas
+        } else {
+            !saved.isTimedExam && saved.mode == params.mode
+        }
+        sameRange && sameMode
+    }
+    val emptyHint = when {
+                selectedCount <= 0 -> "题库里没有可练的题。"
+        isExam && effectiveExamCount <= 0 -> "至少为一个题型设置抽题数量。"
+        else -> null
+    }
 
     // 所有开练入口共用的一组参数：当前章节选择 + 当前模式。
     fun launch(
@@ -183,24 +274,28 @@ fun BankDetailScreen(
         dueOnly: Boolean = false,
         onlyFavorite: Boolean = false,
         timedSeconds: Int = 0,
-        limit: Int = 0
+        limit: Int = 0,
+        quotas: List<ExamQuota> = emptyList(),
+        seed: Long = 0L
     ) = onStartPractice(
         PracticeLaunch(
             bankId = bankId,
-            chapters = resolveSelectedChapters(validChapters),
+            chapters = scopeChapters,
+            questionIds = selectedGroupQuestionIds(questionGroups, validGroupKeys),
             mode = mode,
             onlyWrong = onlyWrong,
             dueOnly = dueOnly,
             onlyFavorite = onlyFavorite,
             memorize = memorize,
             durationSeconds = timedSeconds,
-            questionLimit = limit
+            questionLimit = limit,
+            examQuotas = quotas,
+            examSeed = seed
         )
     )
 
     GlassPageScaffold(
         title = bankName.ifBlank { "题库" },
-        subtitle = overview?.let { "${it.total} 题" },
         onBack = onBack,
         // 🔴 开练按钮改成固定在底部：上一版它夹在"练习模式"卡片末尾，章节一多、
         // 或者把章节列表展开之后，就得往下滚才点得到 —— 而这是本页唯一的主动作。
@@ -208,19 +303,28 @@ fun BankDetailScreen(
         bottomBar = {
             if (loaded && ov != null) {
                 BankDetailBottomBar(
-                    summary = "${mode.label} · ${chapterSelectionLabel(validChapters)}",
-                    startText = if (selectedCount > 0) "开始练习（$effectiveCount 题）" else "开始练习",
-                    canStart = selectedCount > 0,
-                    emptyHint = if (selectedCount > 0) null
-                    else "这个题库里没有可练的题 —— 先到「题库仓库 → 题库管理」里导入或添加题目。",
-                    resumeText = resume?.let { "继续第 ${it.index + 1} 题" },
+                    summary = if (isExam) {
+                        "考试 · ${durationLabel(durationMinutes)} · $examTypeCount 个题型"
+                    } else {
+                        "${mode.label} · $selectionLabel"
+                    },
+                    startText = when {
+                        isExam && effectiveExamCount > 0 -> "开始模拟考试（$effectiveExamCount 题）"
+                        isExam -> "开始模拟考试"
+                        selectedCount > 0 -> "开始练习（$selectedCount 题）"
+                        else -> "开始练习"
+                    },
+                    canStart = canStart,
+                    emptyHint = emptyHint,
+                    resumeText = currentResume?.let { "继续第 ${it.index + 1} 题" },
                     onResume = onResumePractice,
                     onStart = {
                         launch(
                             mode = params.mode,
                             memorize = params.memorize,
                             timedSeconds = params.durationSeconds,
-                            limit = effectiveLimit
+                            quotas = if (isExam) examQuotas else emptyList(),
+                            seed = if (isExam) System.nanoTime() else 0L
                         )
                     }
                 )
@@ -279,16 +383,8 @@ fun BankDetailScreen(
                         .clickable { chaptersExpanded = !chaptersExpanded },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SectionHeader("章节练习")
-                    Spacer(Modifier.width(10.dp))
-                    // 折叠状态下这里就是唯一的范围提示 —— 必须能一眼看出"要练哪一部分"。
-                    Text(
-                        text = "${chapterSelectionLabel(validChapters)} · $selectedCount 题",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
+                    SectionHeader(if (isExam) "考试范围" else "章节练习")
+                    Spacer(Modifier.weight(1f))
                     Text(
                         text = if (chaptersExpanded) "收起" else "展开",
                         fontSize = 13.sp,
@@ -299,28 +395,94 @@ fun BankDetailScreen(
 
                 if (!chaptersExpanded) return@Card
 
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "可多选；一个都不勾等于「全部章节」。",
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Spacer(Modifier.height(10.dp))
-                // 「全部章节」是一个"清空选择"的快捷项，不是普通章节，所以单独放第一行。
-                ChapterRow(
-                    label = ALL_CHAPTERS_LABEL,
-                    count = ov.total,
-                    checked = validChapters.isEmpty(),
-                    onClick = { selectedChapters = emptySet() }
-                )
-                chapters.forEach { (name, count) ->
-                    ChapterRow(
-                        label = name,
-                        count = count,
-                        checked = name in validChapters,
-                        onClick = { selectedChapters = toggleChapterSelection(validChapters, name) }
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // 左栏：题型。点一个题型 = 选中该题型的全部题（右侧可再按分组缩小）。
+                    Column(
+                        modifier = Modifier
+                            .width(110.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                            .padding(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        ChapterTypeItem(
+                            label = if (isExam) "全部题型" else "全部章节",
+                            count = ov.total,
+                            active = activeChapter == null && selectedType == null && validGroupKeys.isEmpty(),
+                            onClick = { selectedGroupKeys = emptySet(); activeChapter = null; selectedType = null }
+                        )
+                        chapters.forEach { (name, count) ->
+                            ChapterTypeItem(
+                                label = name,
+                                count = count,
+                                active = name == activeChapter,
+                                onClick = {
+                                    activeChapter = name
+                                    selectedGroupKeys = emptySet()
+                                    selectedType = null
+                                }
+                            )
+                        }
+                    }
+
+                    // 右栏：当前题型的每 50 题一组，一行一行往下排。选「全部章节」时右边留空。
+                    val shownChapter = activeChapter
+                    if (shownChapter != null) {
+                        val shownGroups = questionGroups[shownChapter].orEmpty()
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (shownGroups.size <= 1) {
+                                val one = shownGroups.firstOrNull()
+                                if (one != null) {
+                                    ChapterTypeItem(
+                                        label = "全部 ${one.count} 题",
+                                        count = one.count,
+                                        active = one.key in validGroupKeys,
+                                        onClick = {
+                                            selectedGroupKeys = if (one.key in validGroupKeys) validGroupKeys - one.key
+                                            else validGroupKeys + one.key
+                                        }
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    shownGroups.forEach { group ->
+                                        ChapterTypeItem(
+                                            label = group.label,
+                                            count = group.count,
+                                            active = group.key in validGroupKeys,
+                                            onClick = {
+                                                selectedGroupKeys = if (group.key in validGroupKeys) validGroupKeys - group.key
+                                                else validGroupKeys + group.key
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // 全部章节：右侧按题型合并（单选、判断等），点一种就是选那一类题型。
+                        Column(modifier = Modifier.weight(1f)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                chapters.forEach { (name, count) ->
+                                    ChapterTypeItem(
+                                        label = name,
+                                        count = count,
+                                        active = name == selectedType,
+                                        onClick = {
+                                            selectedType = if (selectedType == name) null else name
+                                            selectedGroupKeys = emptySet()
+                                            activeChapter = null
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -347,26 +509,13 @@ fun BankDetailScreen(
                         onClick = { showDurationPicker = true }
                     )
                     Spacer(Modifier.height(8.dp))
-                    // 抽题数量：模拟卷不必把整本刷完，题数由用户自己填（不设预设档）。
                     PickerField(
-                        label = "抽题数量",
-                        value = questionLimitLabel(questionLimit, selectedCount),
-                        enabled = selectedCount > 0,
-                        onClick = {
-                            limitInput = if (questionLimit in 1 until selectedCount) questionLimit.toString() else ""
-                            showLimitInput = true
-                        }
+                        label = "题型与题量",
+                        value = examQuotaPickerLabel(examQuotas),
+                        enabled = scopeTypes.isNotEmpty(),
+                        onClick = { showExamBuilder = true }
                     )
                 }
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = mode.hint(durationMinutes, effectiveLimit),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
 
                 Spacer(Modifier.height(14.dp))
                 // 选项乱序：偏好级开关，改一次一直生效。
@@ -376,22 +525,14 @@ fun BankDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "选项乱序",
-                            fontSize = 14.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "打乱同一道题里 A/B/C/D 的排列；解析里写死「A 项」的地方可能对不上。",
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "选项乱序",
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
                     Spacer(Modifier.width(12.dp))
                     LiquidSwitch(
                         checked = shuffleOptions,
@@ -438,62 +579,17 @@ fun BankDetailScreen(
             )
         }
 
-        if (showLimitInput) {
-            // 直接填数字：想抽几题就填几题，留空（或 0）表示全部。
-            val typed = limitInput.toIntOrNull()
-            val limitError = when {
-                limitInput.isBlank() -> null
-                typed == null -> "只能填数字"
-                typed <= 0 -> "至少抽 1 题；留空表示全部"
-                typed > selectedCount -> "本题库只有 $selectedCount 题"
-                else -> null
-            }
-            SystemDialog(
-                onDismissRequest = { showLimitInput = false },
-                title = {
-                    Text(
-                        text = "抽题数量",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                confirmButton = {
-                    SystemPrimaryButton(
-                        text = "确定",
-                        onClick = {
-                            val n = limitInput.toIntOrNull() ?: 0
-                            // 与 resolvePracticeParams 的语义一致：0 或 ≥ 题数都按「全部」处理。
-                            questionLimit = if (n in 1 until selectedCount) n else 0
-                            showLimitInput = false
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = limitError == null
-                    )
-                },
-                dismissButton = {
-                    SystemSecondaryButton(text = "取消", onClick = { showLimitInput = false })
+        if (showExamBuilder) {
+            ExamComposerDialog(
+                available = scopeTypes,
+                initialCounts = effectiveExamCounts,
+                recommendedCounts = recommendedExamCounts,
+                onDismiss = { showExamBuilder = false },
+                onConfirm = { counts ->
+                    examCounts = counts
+                    showExamBuilder = false
                 }
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassTextField(
-                        value = limitInput,
-                        onValueChange = { raw -> limitInput = raw.filter { it.isDigit() }.take(4) },
-                        placeholder = "留空表示全部（$selectedCount 题）",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = limitError != null
-                    )
-                    Text(
-                        text = limitError ?: "本题库可选 1 ~ $selectedCount 题，留空即全部。",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = if (limitError != null) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-            }
+            )
         }
 
         if (showDurationPicker) {
@@ -536,15 +632,183 @@ fun BankDetailScreen(
     }
 }
 
+/**
+ * 按题型配置模拟卷。
+ *
+ * 题目按题库里的 chapter 分组（例如「单项选择题 / 判断题 / 填空题」）。输入框直接填数字，
+ * 0 表示本次不出该题型；底部实时汇总总题数，非法值（超过题池）不允许确认。
+ */
+@Composable
+private fun ExamComposerDialog(
+    available: List<Pair<String, Int>>,
+    initialCounts: Map<String, Int>,
+    recommendedCounts: Map<String, Int>,
+    onDismiss: () -> Unit,
+    onConfirm: (Map<String, Int>) -> Unit
+) {
+    var inputs by remember(available) {
+        mutableStateOf(
+            available.associate { (chapter, _) ->
+                chapter to (initialCounts[chapter] ?: 0).toString()
+            }
+        )
+    }
+    val total = available.sumOf { (chapter, _) -> inputs[chapter]?.toIntOrNull() ?: 0 }
+    val invalidChapters = available.mapNotNull { (chapter, max) ->
+        val raw = inputs[chapter].orEmpty()
+        val parsed = raw.toIntOrNull()
+        if (raw.isNotBlank() && (parsed == null || parsed > max)) chapter else null
+    }.toSet()
+
+    SystemDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "按题型组卷",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        confirmButton = {
+            SystemPrimaryButton(
+                text = if (total > 0) "确定（$total 题）" else "确定",
+                onClick = {
+                    onConfirm(
+                        available.associate { (chapter, max) ->
+                            chapter to (inputs[chapter]?.toIntOrNull() ?: 0).coerceIn(0, max)
+                        }
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = total > 0 && invalidChapters.isEmpty()
+            )
+        },
+        dismissButton = {
+            SystemSecondaryButton(text = "取消", onClick = onDismiss)
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "合计 ${total} 题",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "恢复推荐",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            inputs = available.associate { (chapter, _) ->
+                                chapter to (recommendedCounts[chapter] ?: 0).toString()
+                            }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                )
+                Text(
+                    text = "清空",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            inputs = available.associate { (chapter, _) -> chapter to "0" }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 370.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                available.forEach { (chapter, max) ->
+                    val isError = chapter in invalidChapters
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = chapter,
+                                fontSize = 14.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isError) "题池只有 $max 题" else "题池 $max 题",
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = if (isError) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        GlassTextField(
+                            value = inputs[chapter].orEmpty(),
+                            onValueChange = { raw ->
+                                inputs = inputs + (chapter to raw.filter { it.isDigit() }.take(4))
+                            },
+                            modifier = Modifier.width(88.dp),
+                            placeholder = "0",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            minHeight = 44.dp,
+                            isError = isError
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "题",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (invalidChapters.isNotEmpty() || total <= 0) {
+                Text(
+                    text = if (invalidChapters.isNotEmpty()) "题量不能超过题池数量" else "至少设置 1 题",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+
 /** 默认考试时长（分钟）。30 分钟是校内小测最常见的长度。 */
 private const val DefaultExamMinutes = 30
 
 /** 时长滚轮里代表"我要自己填"的那一行。 */
 private const val CustomDurationEntry = "自定义…"
 
-/** 抽题数量在表单行里的说法：「全部（N 题）」或「N 题」。 */
-private fun questionLimitLabel(limit: Int, total: Int): String =
-    if (limit <= 0 || limit >= total) "全部（$total 题）" else "$limit 题"
+/** 考试组卷在表单行里的摘要。 */
+private fun examQuotaPickerLabel(quotas: List<ExamQuota>): String {
+    val total = examQuotaTotal(quotas)
+    return if (total <= 0) "未配置" else "$total 题 · ${quotas.size} 个题型"
+}
 
 /**
  * 把已有分钟数映射到 [CustomDurationMinutes] 里最近的一格。
@@ -610,77 +874,53 @@ private fun PickerField(
     }
 }
 
-/**
- * 章节行：垂直列表里的一行，**多选**（勾选框而不是单选圆点）。
- *
- * 勾选框是自绘的（`Box` + 圆角 + 描边）而不是用 `Checkbox` 或 `☑` 字符：
- *  - Material 的 `Checkbox` 是实心深色控件，在一屏玻璃里很跳；
- *  - `☑` / `✓` 这类字符依赖字体覆盖，缺字时会在真机上显示成方框。
- */
+
+
 @Composable
-private fun ChapterRow(
+private fun ChapterTypeItem(
     label: String,
     count: Int,
-    checked: Boolean,
+    active: Boolean,
     onClick: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 选中行垫一层淡主色底：多选列表里"哪些勾上了"必须能一眼扫出来，
-            // 只靠右端那个 18dp 的小方块，快速滑动时几乎看不见。
+            .heightIn(min = 44.dp)
             .clip(shape)
-            .background(
-                if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                else Color.Transparent
-            )
+            .background(if (active) scheme.primary.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick)
-            // 行高比上一版紧 2dp：章节多的题库里，这 2dp 乘三十行就是一屏。
-            .padding(horizontal = 8.dp, vertical = 9.dp),
+            .padding(horizontal = 7.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CheckMark(checked = checked)
+        // 选中的「不只是颜色」：左侧一条主色竖条。
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (active) scheme.primary else Color.Transparent)
+        )
+        Spacer(Modifier.width(6.dp))
         Text(
             text = label,
-            fontSize = 14.sp,
-            lineHeight = 19.sp,
-            fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 10.dp)
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (active) scheme.primary else scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        Spacer(Modifier.width(4.dp))
         Text(
-            text = "$count 题",
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            text = "$count",
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            color = scheme.onSurfaceVariant
         )
-    }
-}
-
-/** 自绘勾选框：选中 = 主色实心 + 白色内块；未选 = 描边空框。 */
-@Composable
-private fun CheckMark(checked: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(5.dp)
-    Box(
-        modifier = Modifier
-            .size(18.dp)
-            .clip(shape)
-            .background(if (checked) scheme.primary else scheme.surface.copy(alpha = 0.5f))
-            .border(1.dp, if (checked) scheme.primary else scheme.outlineVariant, shape),
-        contentAlignment = Alignment.Center
-    ) {
-        if (checked) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(scheme.onPrimary)
-            )
-        }
     }
 }
 

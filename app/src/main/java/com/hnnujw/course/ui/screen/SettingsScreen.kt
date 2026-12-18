@@ -232,9 +232,9 @@ fun SettingsScreen(
                     iconTint = Color(0xFF32ADE6),
                     title = "账号管理",
                     subtitle = if (savedAccountCount > 0) {
-                        "已绑定 $savedAccountCount / 3 个账号 · 点击切换或添加"
+                        "已绑定 $savedAccountCount / 3 个账号"
                     } else {
-                        "绑定与切换账号（每台设备最多 3 个）"
+                        "最多绑定 3 个账号"
                     },
                     onClick = onAccountManage
                 )
@@ -245,9 +245,9 @@ fun SettingsScreen(
                     iconTint = Color(0xFF32ADE6),
                     title = "提醒与权限",
                     subtitle = if (notificationsAllowed) {
-                        "课程提醒 · 提前量 · 通知/闹钟权限自检"
+                        "课程提醒与权限"
                     } else {
-                        "已关闭 · 点进去开启通知后课程提醒才生效"
+                        "通知权限未开启"
                     },
                     onClick = onNotificationSettings
                 )
@@ -258,7 +258,7 @@ fun SettingsScreen(
                     subtitle = if (messageUnread > 0) {
                         "有 $messageUnread 条未读消息"
                     } else {
-                        "教务通知与站内消息"
+                        null
                     },
                     badgeCount = messageUnread,
                     showDivider = false,
@@ -273,28 +273,28 @@ fun SettingsScreen(
                     icon = Icons.Outlined.CreditCard,
                     iconTint = Color(0xFF34C759),
                     title = "一卡通",
-                    subtitle = "余额、消费与宿舍电费查询",
+                    subtitle = "余额、消费与电费",
                     onClick = onCampusCard
                 )
                 SettingsRow(
                     icon = Icons.Outlined.MeetingRoom,
                     iconTint = Color(0xFFFF9500),
                     title = "空闲教室",
-                    subtitle = "按周次 / 星期 / 节次查询没课的教室",
+                    subtitle = "按周次、星期、节次查询",
                     onClick = onEmptyRoom
                 )
                 SettingsRow(
                     icon = Icons.Outlined.HowToReg,
                     iconTint = Color(0xFF5E5CE6),
                     title = "考级项目报名",
-                    subtitle = "四六级 / 普通话等等级考试报名与退报",
+                    subtitle = "四六级、普通话等报名与退报",
                     onClick = onKaojiRegistration
                 )
                 SettingsRow(
                     icon = Icons.Outlined.MenuBook,
                     iconTint = Color(0xFFAF52DE),
                     title = "题库练习",
-                    subtitle = "从题库仓库取出题库刷题，可让 AI 讲解",
+                    subtitle = "刷题、模拟考试与 AI 答疑",
                     onClick = onReview,
                     showDivider = false
                 )
@@ -327,9 +327,9 @@ fun SettingsScreen(
                     iconTint = Color(0xFF5AC8FA),
                     title = "液态玻璃",
                     subtitle = if (glassEffectEnabled) {
-                        "折射、色散与跟手形变"
+                        "已开启"
                     } else {
-                        "已关闭，改用不透明材质，更省电也更清晰"
+                        "已关闭"
                     },
                     trailing = {
                         LiquidSwitch(
@@ -345,9 +345,9 @@ fun SettingsScreen(
                     iconTint = Color(0xFFBF5AF2),
                     title = "粒子特效",
                     subtitle = if (particleEffectEnabled) {
-                        "关闭课程详情时，卡片内容会散成粒子飞走"
+                        "已开启"
                     } else {
-                        "关闭时直接收拢，不播放粒子动画"
+                        "已关闭"
                     },
                     trailing = {
                         LiquidSwitch(
@@ -361,9 +361,9 @@ fun SettingsScreen(
                     iconTint = Color(0xFF30D158),
                     title = "底部导航栏自动收起",
                     subtitle = if (navBarAutoCollapseEnabled) {
-                        "向下浏览时收起，向上浏览时展开"
+                        "已开启"
                     } else {
-                        "始终保持展开"
+                        "已关闭"
                     },
                     showDivider = !navBarLayoutSummary.isBlank(),
                     trailing = {
@@ -389,7 +389,7 @@ fun SettingsScreen(
                         icon = Icons.AutoMirrored.Outlined.ViewList,
                         iconTint = Color(0xFF5E5CE6),
                         title = "底部导航",
-                        subtitle = "调整顺序、收起不常用的页面",
+                        subtitle = "自定义底栏",
                         onClick = onNavBarEdit,
                         showDivider = false
                     )
@@ -405,14 +405,14 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Delete,
                     iconTint = Color(0xFFFF9F0A),
                     title = "清除缓存",
-                    subtitle = "释放本地存储空间",
+                    subtitle = null,
                     onClick = onClearCache
                 )
                 SettingsRow(
                     icon = Icons.Outlined.ImportContacts,
                     iconTint = Color(0xFFFF9F0A),
                     title = "用户手册",
-                    subtitle = "完整功能说明、使用技巧与常见问题",
+                    subtitle = null,
                     onClick = onOpenManual,
                     showDivider = false
                 )
@@ -423,28 +423,28 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Home,
                     iconTint = Color(0xFF5E5CE6),
                     title = "启动首屏",
-                    subtitle = "$startupPageName · 下次启动时显示",
+                    subtitle = startupPageName,
                     onClick = onStartupPageSelect
                 )
                 SettingsRow(
                     icon = Icons.Outlined.CloudSync,
                     iconTint = Color(0xFF32ADE6),
                     title = "检查更新",
-                    subtitle = "从 Gitee 获取最新版本与更新说明",
+                    subtitle = null,
                     onClick = onCheckUpdate
                 )
                 SettingsRow(
                     icon = Icons.Outlined.Public,
                     iconTint = Color(0xFF30B0C7),
                     title = "推荐网站",
-                    subtitle = "四六级报名、学信网等常用入口",
+                    subtitle = null,
                     onClick = onRecommendedSites
                 )
                 SettingsRow(
                     icon = Icons.Outlined.Share,
                     iconTint = Color(0xFF64D2FF),
                     title = "分享给校友",
-                    subtitle = "把项目链接发给需要的同学",
+                    subtitle = null,
                     onClick = onShareApp,
                     // 本节的最后一行：不加这个会在分组底部多画一条横线。
                     showDivider = false
@@ -470,7 +470,7 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Email,
                     iconTint = Color(0xFF34C759),
                     title = "联系开发者",
-                    subtitle = "GitHub Issue 或邮件反馈问题与建议",
+                    subtitle = "GitHub Issue / 邮件",
                     onClick = onContactDeveloper
                 )
                 SettingsRow(
@@ -484,7 +484,7 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Info,
                     iconTint = Color(0xFF8E8E93),
                     title = "关于项目",
-                    subtitle = "介绍、开源地址与反馈方式",
+                    subtitle = null,
                     onClick = onAbout,
                     showDivider = false
                 )

@@ -113,8 +113,7 @@ fun SecondClassPointStatsContent(
             ledger.isEmpty -> Box(Modifier.fillMaxWidth()) {
                 SystemEmptyState(
                     title = "还没有积分明细",
-                    message = "学校还没给你记过账，或者该校没开放明细查询。" +
-                        "等参加活动并完成认定后，这里会逐条列出每一分的来源。",
+                    message = "暂无积分明细。",
                 )
             }
 
@@ -201,11 +200,6 @@ fun ModuleRadarCard(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "最外圈 = 学校要求",
-                style = MaterialTheme.typography.labelSmall,
-                color = muted,
             )
         }
 
@@ -365,11 +359,6 @@ private fun ReconciliationCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = "每一分都有出处",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
 
         // ⚠️ 三个 chip 必须是**同一单位**才能并排比较。
@@ -405,7 +394,7 @@ private fun ReconciliationCard(
             Text(
                 text = "折算积分 ${okFormat(profile.score)} ${
                     profile.scoreUnit.ifBlank { "分" }
-                }（由学时按学校规则换算，与上方学时不是同一单位）",
+                }（与学时分别统计）",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -448,8 +437,7 @@ private fun ReconciliationCard(
                     color = accent,
                 )
                 Text(
-                    text = "常见原因是学校补录历史数据、或某一维度的明细未开放。" +
-                        "这属于站点数据问题，不是你漏了什么。",
+                    text = "可能由学校补录或部分明细未开放导致。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp,
@@ -471,17 +459,16 @@ private fun trustSentence(
     ledger: SecondClassPointLedger,
 ): String = when (assessment.trust) {
     SecondClassPointAnalysis.Trust.Balanced ->
-        "按分类与按学期两个口径的合计一致，且每一笔都已列出 —— 账目完全对得上。"
+        "两个口径一致，明细完整。"
 
     SecondClassPointAnalysis.Trust.PartialDetail ->
-        "两个口径的合计一致，但部分分组的小计与已列出的明细有差额，说明有记录没有下发。"
+        "合计一致，部分分组明细未下发。"
 
     SecondClassPointAnalysis.Trust.Mismatch ->
-        "两个口径的合计相差 ${okFormat(kotlin.math.abs(assessment.dimensionGap))}，" +
-            "说明有一边的明细不全。下方两个维度都按站点原样展示，不做任何补算。"
+        "两个口径相差 ${okFormat(kotlin.math.abs(assessment.dimensionGap))}，明细不完整。"
 
     SecondClassPointAnalysis.Trust.Unknown ->
-        "暂时拿不到可核对的明细（两个维度都为空），无法判断账目是否一致。"
+        "暂无可核对明细。"
 }
 
 // ── 按分类 ────────────────────────────────────────────────────────────────
@@ -490,13 +477,13 @@ private fun trustSentence(
 private fun ClassifyBreakdown(groups: List<SecondClassPointGroup>, profile: SecondClassProfile) {
     if (groups.isEmpty()) {
         InsetGroupedSection {
-            StatsPlaceholder("该校没有按分类下发明细，或你还没有任何一个分类的记账。")
+            StatsPlaceholder("暂无分类明细。")
         }
         return
     }
     InsetGroupedSection(
         header = "各分类明细",
-        footer = "小计取自站点；「明细求和」是按下方逐条记录加出来的，两者不一致时会标出。",
+        footer = "小计取自站点，与明细求和不一致时会标出。",
     ) {
         groups.forEachIndexed { index, group ->
             PointGroupBlock(
@@ -515,13 +502,13 @@ private fun ClassifyBreakdown(groups: List<SecondClassPointGroup>, profile: Seco
 private fun TermBreakdown(groups: List<SecondClassPointGroup>, profile: SecondClassProfile) {
     if (groups.isEmpty()) {
         InsetGroupedSection {
-            StatsPlaceholder("该校没有按学期下发明细。可以切到「按分类」看分类维度。")
+            StatsPlaceholder("暂无学期明细，可切换按分类查看。")
         }
         return
     }
     InsetGroupedSection(
         header = "各学期明细",
-        footer = "最近学期在最上面；学期内每一分都逐条列出，并标注所属分类。",
+        footer = "最近学期在最上面。",
     ) {
         groups.forEachIndexed { index, group ->
             PointGroupBlock(

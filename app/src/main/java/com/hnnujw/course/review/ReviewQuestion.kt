@@ -11,7 +11,7 @@ import org.json.JSONObject
  */
 data class ReviewQuestion(
     val id: String,
-    /** "single"=单选，"multi"=多选。 */
+    /** "single"=单选，"multi"=多选，"fill"=填空。 */
     val type: String,
     val stem: String,
     val options: List<String>,
@@ -27,6 +27,7 @@ data class ReviewQuestion(
 ) {
     val isMulti: Boolean get() = type == TYPE_MULTI
     val isSingle: Boolean get() = type == TYPE_SINGLE
+    val isFill: Boolean get() = type == TYPE_FILL
 
     /**
      * 全模块统一的复合键 `bankId::qid`。
@@ -55,18 +56,24 @@ data class ReviewQuestion(
     companion object {
         const val TYPE_SINGLE = "single"
         const val TYPE_MULTI = "multi"
+        const val TYPE_FILL = "fill"
 
-        fun fromJson(json: JSONObject): ReviewQuestion = ReviewQuestion(
-            id = json.optStringAny("id", "ID", "题号"),
-            type = normalizeType(json.optStringAny("type", "题型")) ?: TYPE_SINGLE,
-            stem = json.optStringAny("stem", "题干").trim(),
-            options = json.optStringListAny("options", "选项", "选项列表"),
-            answer = normalizeAnswer(json.optStringAny("answer", "答案")),
-            chapter = json.optStringAny("chapter", "章节").ifBlank { "未分类" },
-            explanation = json.optStringAny("explanation", "解析"),
-            source = json.optStringAny("source", "来源"),
-            tags = json.optStringListAny("tags", "标签")
-        )
+        fun fromJson(json: JSONObject): ReviewQuestion {
+            val type = normalizeType(json.optStringAny("type", "题型")) ?: TYPE_SINGLE
+            val rawAnswer = json.optStringAny("answer", "答案")
+            return ReviewQuestion(
+                id = json.optStringAny("id", "ID", "题号"),
+                type = type,
+                stem = json.optStringAny("stem", "题干").trim(),
+                options = json.optStringListAny("options", "选项", "选项列表"),
+                // 填空题的答案是文字；normalizeAnswer 只保留 A-H，会把「1995」「类」洗成空串。
+                answer = if (type == TYPE_FILL) rawAnswer.trim() else normalizeAnswer(rawAnswer),
+                chapter = json.optStringAny("chapter", "章节").ifBlank { "未分类" },
+                explanation = json.optStringAny("explanation", "解析"),
+                source = json.optStringAny("source", "来源"),
+                tags = json.optStringListAny("tags", "标签")
+            )
+        }
     }
 }
 
@@ -84,7 +91,7 @@ fun normalizeAnswer(raw: String): String {
     return sb.toString()
 }
 
-/** 归一化题型：兼容 single/multi/单选/多选/单项/多项/1/2。 */
+/** 归一化题型：兼容 single/multi/fill、单选/多选/填空/单项/多项/1/2/3。 */
 fun normalizeType(raw: String): String? {
     val t = raw.trim().lowercase()
     if (t == ReviewQuestion.TYPE_SINGLE || t.contains("单选") || t.contains("单项") || t == "1") {
@@ -92,6 +99,9 @@ fun normalizeType(raw: String): String? {
     }
     if (t == ReviewQuestion.TYPE_MULTI || t.contains("多选") || t.contains("多项") || t == "2") {
         return ReviewQuestion.TYPE_MULTI
+    }
+    if (t == ReviewQuestion.TYPE_FILL || t.contains("填空") || t == "3") {
+        return ReviewQuestion.TYPE_FILL
     }
     return null
 }
@@ -101,24 +111,29 @@ fun ReviewQuestion.validate(): List<String> {
     val errors = ArrayList<String>()
     if (id.isBlank()) errors.add("id 为空")
     if (stem.isBlank()) errors.add("题干为空")
-    if (type != ReviewQuestion.TYPE_SINGLE && type != ReviewQuestion.TYPE_MULTI) {
+    if (type != ReviewQuestion.TYPE_SINGLE && type != ReviewQuestion.TYPE_MULTI && type != ReviewQuestion.TYPE_FILL) {
         errors.add("题型不合法: $type")
     }
-    if (options.size < 2) errors.add("选项少于 2 个")
-    if (options.any { it.isBlank() }) errors.add("存在空选项")
-    if (options.size > 8) errors.add("选项超过 8 个")
-    if (answer.isEmpty()) {
-        errors.add("答案为空")
+    if (isFill) {
+        // 填空题没有选项：题干里的 ____ 就是空，答案是一段文字（不是选项字母）。
+        if (answer.isBlank()) errors.add("答案为空")
     } else {
-        answer.forEach { ch ->
-            val idx = ch - 'A'
-            if (idx < 0 || idx >= options.size) {
-                val last = 'A' + options.size - 1
-                errors.add("答案 $ch 超出选项范围(A-$last)")
+        if (options.size < 2) errors.add("选项少于 2 个")
+        if (options.any { it.isBlank() }) errors.add("存在空选项")
+        if (options.size > 8) errors.add("选项超过 8 个")
+        if (answer.isEmpty()) {
+            errors.add("答案为空")
+        } else {
+            answer.forEach { ch ->
+                val idx = ch - 'A'
+                if (idx < 0 || idx >= options.size) {
+                    val last = 'A' + options.size - 1
+                    errors.add("答案 $ch 超出选项范围(A-$last)")
+                }
             }
+            if (isSingle && answer.length > 1) errors.add("单选题答案包含多个选项: $answer")
+            if (isMulti && answer.length < 2) errors.add("多选题答案应至少包含 2 个选项: $answer")
         }
-        if (isSingle && answer.length > 1) errors.add("单选题答案包含多个选项: $answer")
-        if (isMulti && answer.length < 2) errors.add("多选题答案应至少包含 2 个选项: $answer")
     }
     return errors
 }
@@ -213,4 +228,76 @@ private fun JSONObject.optStringListAny(vararg keys: String): List<String> {
         }
     }
     return emptyList()
+}
+
+/**
+ * 填空题作答的归一化：全角转半角 → 转小写 → 去掉所有空白。
+ *
+ * 判分只在这个归一化后的字符串上比对，所以「 Java 」「ｊａｖａ」「JAVA」都算同一个答案。
+ */
+fun normalizeFillAnswer(raw: String): String {
+    val sb = StringBuilder()
+    for (c in raw.trim()) {
+        val n = when {
+            c == '\u3000' -> ' '
+            c in '\uFF01'..'\uFF5E' -> (c.code - 0xFEE0).toChar()
+            else -> c
+        }
+        if (!n.isWhitespace()) sb.append(n.lowercaseChar())
+    }
+    return sb.toString()
+}
+
+private val FILL_PAREN_CONTENT = Regex("[（(]([^（）()]+)[）)]")
+private val FILL_QUOTED = Regex("[\"“]([^\"”]+)[\"”]")
+
+/**
+ * 一道填空题所有可接受的答案写法（原样，未归一化）。
+ *
+ * 除了标准答案本身，还接受题库里常见的几种写法：
+ *  - 括号里的备选：OAK（Oak）→ Oak；%（百分号／取模运算符）→ 百分号、取模运算符
+ *  - 去掉括号备注的主答案：OAK（Oak）→ OAK；main()（main）→ main()
+ *  - 引号里的符号：大括号"{}" → {}；点"." → .
+ *  - 顿号分隔的并列答案逐段：static、abstract、final
+ */
+fun acceptedFillAnswers(expected: String): List<String> {
+    val out = LinkedHashSet<String>()
+    val e = expected.trim()
+    if (e.isNotEmpty()) out.add(e)
+    val noParen = FILL_PAREN_CONTENT.replace(e, "").trim()
+    if (noParen.isNotEmpty()) out.add(noParen)
+    FILL_PAREN_CONTENT.findAll(e).forEach { m ->
+        val inner = m.groupValues[1].trim().removePrefix("即").trim()
+        out.add(inner)
+        inner.split('／', '/', '、', ',', '，', ';', '；', '|').forEach { part ->
+            if (part.isNotBlank()) out.add(part.trim())
+        }
+    }
+    FILL_QUOTED.findAll(e).forEach { m -> out.add(m.groupValues[1].trim()) }
+    e.split('、', '，', ',', '；', ';').forEach { part -> if (part.isNotBlank()) out.add(part.trim()) }
+    return out.toList()
+}
+
+/**
+ * 填空题判分：两边归一化后比对；也接受 [acceptedFillAnswers] 里的备选写法。
+ * 空作答一律判错（与选择题 normalizeAnswer(userAnswer).isEmpty() 的口径一致）。
+ */
+fun fillAnswerMatches(expected: String, userAnswer: String): Boolean {
+    val user = normalizeFillAnswer(userAnswer)
+    if (user.isEmpty()) return false
+    return acceptedFillAnswers(expected).any { normalizeFillAnswer(it) == user }
+}
+
+/** 题型的中文全称，供界面展示。 */
+fun ReviewQuestion.typeLabel(): String = when (type) {
+    ReviewQuestion.TYPE_MULTI -> "多选题"
+    ReviewQuestion.TYPE_FILL -> "填空题"
+    else -> "单选题"
+}
+
+/** 题型的短标签（用于「多选 · 正确答案 AB」这类一行文案）。 */
+fun ReviewQuestion.typeShortLabel(): String = when (type) {
+    ReviewQuestion.TYPE_MULTI -> "多选"
+    ReviewQuestion.TYPE_FILL -> "填空"
+    else -> "单选"
 }

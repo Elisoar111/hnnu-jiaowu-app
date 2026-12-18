@@ -45,7 +45,7 @@ class AiStreamTest {
         Dispatchers.resetMain()
     }
 
-    private fun config(model: String = AiEndpoint.DEFAULT_MODEL) = AiConfig(
+    private fun config() = AiConfig(
         // 🔴 仍然显式写 127.0.0.1，不要用 `server.url("/").toString()` ——
         // 它的 host 取自 `InetSocketAddress.getHostName()`，在 Windows 上是**本机机器名**
         // （反向 DNS）。上一版之所以必须这么写，是因为 `AiEndpoint.validate` 会把
@@ -54,8 +54,7 @@ class AiStreamTest {
         // 「只支持 DeepSeek」删除，JVM 单测也不再受 network_security_config 约束，
         // 但写死环回地址仍是更稳的做法：端口随 MockWebServer 走，host 不该有第二种可能。
         baseUrl = "http://127.0.0.1:${server.port}",
-        apiKey = "sk-test",
-        model = model
+        apiKey = "sk-test"
     )
 
     private fun sse(vararg chunks: String) = chunks.joinToString("")
@@ -64,11 +63,11 @@ class AiStreamTest {
 
     @Test
     fun `增量解析：正常 content 与 reasoning`() {
-        val content = AiChatClient.parseSseDelta("""{"choices":[{"delta":{"content":"你好"}}]}""")
+        val content = AiChatProtocol.parseSseDelta("""{"choices":[{"delta":{"content":"你好"}}]}""")
         assertEquals("你好", content?.content)
         assertEquals("", content?.reasoning)
 
-        val reasoning = AiChatClient.parseSseDelta("""{"choices":[{"delta":{"reasoning_content":"嗯…"}}]}""")
+        val reasoning = AiChatProtocol.parseSseDelta("""{"choices":[{"delta":{"reasoning_content":"嗯…"}}]}""")
         assertEquals("嗯…", reasoning?.reasoning)
         assertEquals("", reasoning?.content)
     }
@@ -77,31 +76,31 @@ class AiStreamTest {
     fun `增量解析：content 为 JSON null 时不产出字符串 null`() {
         // 首包只带 role，content 是 JSON null。optString 会给出字符串 "null"，
         // 那四个字母会被当成正文吐到界面上 —— 这是最典型的 SSE 踩坑。
-        val delta = AiChatClient.parseSseDelta("""{"choices":[{"delta":{"role":"assistant","content":null}}]}""")
+        val delta = AiChatProtocol.parseSseDelta("""{"choices":[{"delta":{"role":"assistant","content":null}}]}""")
         assertNull(delta)
     }
 
     @Test
     fun `增量解析：DONE 空 choices 非 JSON 一律返回 null 且不抛`() {
-        assertNull(AiChatClient.parseSseDelta("[DONE]"))
-        assertNull(AiChatClient.parseSseDelta("""{"choices":[]}"""))
-        assertNull(AiChatClient.parseSseDelta("<html>502</html>"))
-        assertNull(AiChatClient.parseSseDelta(""))
-        assertNull(AiChatClient.parseSseDelta("""{"choices":[{"delta":{}}]}"""))
+        assertNull(AiChatProtocol.parseSseDelta("[DONE]"))
+        assertNull(AiChatProtocol.parseSseDelta("""{"choices":[]}"""))
+        assertNull(AiChatProtocol.parseSseDelta("<html>502</html>"))
+        assertNull(AiChatProtocol.parseSseDelta(""))
+        assertNull(AiChatProtocol.parseSseDelta("""{"choices":[{"delta":{}}]}"""))
     }
 
     @Test
     fun `用量解析：尾包 usage 能取到 缺字段则 null`() {
-        val usage = AiChatClient.parseSseUsage(
+        val usage = AiChatProtocol.parseSseUsage(
             """{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}"""
         )
         assertEquals(10, usage?.promptTokens)
         assertEquals(5, usage?.completionTokens)
         assertEquals(15, usage?.totalTokens)
 
-        assertNull(AiChatClient.parseSseUsage("""{"choices":[]}"""))
-        assertNull(AiChatClient.parseSseUsage("""{"usage":{"prompt_tokens":1}}"""))
-        assertNull(AiChatClient.parseSseUsage("not json"))
+        assertNull(AiChatProtocol.parseSseUsage("""{"choices":[]}"""))
+        assertNull(AiChatProtocol.parseSseUsage("""{"usage":{"prompt_tokens":1}}"""))
+        assertNull(AiChatProtocol.parseSseUsage("not json"))
     }
 
     @Test
@@ -115,7 +114,7 @@ class AiStreamTest {
     @Test
     fun `SSE 行流：空行是事件边界 多行 data 拼接为一个载荷`() {
         val contents = ArrayList<String>()
-        val parser = AiChatClient.SseParser(onContent = { contents.add(it) })
+        val parser = SseParser(onContent = { contents.add(it) })
         parser.feed("event: message")
         // 载荷被代理拆成两行 —— 必须直接拼接（JSON 里的换行都是 \n 转义）
         parser.feed("""data: {"choices":[{"delta":{"content":"AB""")
@@ -131,7 +130,7 @@ class AiStreamTest {
     fun `SSE 行流：close 冲刷流末未遇边界的尾包`() {
         // 有些服务端最后一段不带结尾空行；不冲刷就会丢掉最后一句回答。
         val contents = ArrayList<String>()
-        val parser = AiChatClient.SseParser(onContent = { contents.add(it) })
+        val parser = SseParser(onContent = { contents.add(it) })
         parser.feed("""data: {"choices":[{"delta":{"content":"尾巴"}}]}""")
         parser.close()
         assertEquals(listOf("尾巴"), contents)
@@ -139,7 +138,7 @@ class AiStreamTest {
 
     @Test
     fun `整包解析：取 message 内容与用量 结构不符返回 null`() {
-        val reply = AiChatClient.parseChatResponse(
+        val reply = AiChatProtocol.parseChatResponse(
             """{"choices":[{"message":{"content":"答案","reasoning_content":"想"}}],
                "usage":{"prompt_tokens":3,"completion_tokens":4,"total_tokens":7}}"""
         )
@@ -147,9 +146,9 @@ class AiStreamTest {
         assertEquals("想", reply?.reasoning)
         assertEquals(7, reply?.usage?.totalTokens)
 
-        assertNull(AiChatClient.parseChatResponse(""))
-        assertNull(AiChatClient.parseChatResponse("<html>502</html>"))
-        assertNull(AiChatClient.parseChatResponse("""{"error":{"message":"bad"}}"""))
+        assertNull(AiChatProtocol.parseChatResponse(""))
+        assertNull(AiChatProtocol.parseChatResponse("<html>502</html>"))
+        assertNull(AiChatProtocol.parseChatResponse("""{"error":{"message":"bad"}}"""))
     }
 
     @Test
@@ -157,9 +156,9 @@ class AiStreamTest {
         // 换行等空白压成**单个空格**（而不是直接删掉）：删掉会把英文单词粘成
         // "helloworld"，压成空格才是"单行"该有的样子。所以中文之间会留一个空格，
         // 这是有意为之，不是 bug。
-        assertEquals("你好 世界", AiChatClient.replySnippet("  你好\n世界  "))
+        assertEquals("你好 世界", AiChatProtocol.replySnippet("  你好\n世界  "))
         val long = "x".repeat(200)
-        val snippet = AiChatClient.replySnippet(long, limit = 10)
+        val snippet = AiChatProtocol.replySnippet(long, limit = 10)
         assertEquals(11, snippet.length)
         assertTrue(snippet.endsWith("…"))
     }
@@ -357,15 +356,4 @@ class AiStreamTest {
         assertEquals("", probe.error)
     }
 
-    @Test
-    fun `端到端：模型列表去重排序后按行返回`() = runBlocking {
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setHeader("Content-Type", "application/json")
-                .setBody("""{"data":[{"id":"b"},{"id":"a"},{"id":"b"}]}""")
-        )
-        val result = AiChatClient.listModels(config())
-        assertEquals("a\nb", (result as AiChatClient.Result.Success).text)
-    }
 }

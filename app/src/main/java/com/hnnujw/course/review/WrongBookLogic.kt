@@ -81,6 +81,19 @@ fun filterWrongEntries(
 ): List<ReviewDatabase.WrongBookEntry> = entries.filter { filter.accepts(it.status) }
 
 /**
+ * 各筛选档在当前范围内的题数，供筛选芯片直接显示数量。
+ *
+ * 「待复习」与「全部」等档位的数字必须和 [filterWrongEntries] 的实际结果一致，
+ * 所以这里复用同一套 [WrongStatusFilter.accepts] 判据，不在界面里另算。
+ */
+fun wrongFilterCounts(
+    entries: List<ReviewDatabase.WrongBookEntry>
+): Map<WrongStatusFilter, Int> =
+    WrongStatusFilter.entries.associateWith { filter ->
+        entries.count { filter.accepts(it.status) }
+    }
+
+/**
  * 按口径排序。同键时用「错误更多 → 最近答错」兜底，保证顺序稳定 ——
  * 否则同一批数据每次进页面顺序都可能变，用户会以为列表在乱跳。
  */

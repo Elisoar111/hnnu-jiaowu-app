@@ -69,9 +69,12 @@ object ReviewBankTable {
                 continue
             }
             val options = pickOptions(row, columns)
-            val answer = normalizeAnswer(cell(answerCol))
             val rawType = normalizeType(cell(columns.type))
-            val type = rawType ?: if (answer.length > 1) ReviewQuestion.TYPE_MULTI else ReviewQuestion.TYPE_SINGLE
+            val rawAnswer = cell(answerCol)
+            val type = rawType ?: if (options.isEmpty()) ReviewQuestion.TYPE_FILL
+                else if (rawAnswer.length > 1) ReviewQuestion.TYPE_MULTI else ReviewQuestion.TYPE_SINGLE
+            // 填空题的答案是文字：不能走 normalizeAnswer（它只留 A-H，会把整段答案洗空）。
+            val answer = if (type == ReviewQuestion.TYPE_FILL) rawAnswer.trim() else normalizeAnswer(rawAnswer)
             val id = cell(columns.id).ifBlank { "row$humanRow" }
 
             val question = ReviewQuestion(

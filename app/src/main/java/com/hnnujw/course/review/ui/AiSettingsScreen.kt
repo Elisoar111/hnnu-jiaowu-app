@@ -59,15 +59,13 @@ private val TIMEOUT_CHOICES = listOf(30, 60, 120, 300, 600)
 private val RETRY_CHOICES = listOf(0, 1, 2, 3, 5)
 
 /**
- * AI 答疑设置页：DeepSeek 官方 API 的 Key / 模型 / 网络参数。
+ * AI 答疑设置页：DeepSeek 官方 API 的 Key / 回答方式 / 网络参数。
  *
  * 2026-10 用户要求「只支持 DeepSeek，档案删除」，因此相比上一版：
  *  - **服务商选择、API 地址输入、档案名、档案切换、删除档案、主备降级全部删除** ——
  *    端点恒为 [AiEndpoint.BASE_URL]，没有第二个可选项，那些控件点了也没有第二种结果；
- *  - 页面从「五区（档案 / 端点 / 网络 / 保存 / 帮助）」收成**一张配置卡**：
- *    API Key + 模型 + 超时 + 重试；
- *  - 保留「获取可用模型」：模型名会变（官方刚下线过一批旧名），留着它用户能自己
- *    拉到真实清单，不必等应用更新；
+ *  - 模型固定为 [AiEndpoint.DEFAULT_MODEL]，不提供模型清单或手填入口；
+ *  - 保留回答方式、超时、重试与连接测试，足够排查 Key 与网络问题；
  *  - 保留「测试连接」与延迟/回复回报，保留「清除配置」。
  *
  * 隐私红线（一条不放松）：
@@ -87,13 +85,10 @@ fun AiSettingsScreen(onBack: () -> Unit) {
     var keepAiHistory by remember { mutableStateOf(ReviewPrefs.isKeepAiHistory(context)) }
     /** 编辑器草稿里的新 Key；空 = 不改动已保存的那条。 */
     var draftKey by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf(AiEndpoint.DEFAULT_MODEL) }
     var timeoutSeconds by remember { mutableStateOf(AiConfigRules.DEFAULT_TIMEOUT_SECONDS) }
     var retries by remember { mutableStateOf(AiConfigRules.DEFAULT_RETRIES) }
+    var thinking by remember { mutableStateOf(false) }
 
-    /** 模型芯片清单：初值是预置两项，「获取可用模型」成功后整体替换。 */
-    var models by remember { mutableStateOf(AiEndpoint.MODELS) }
-    var fetching by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var testReport by remember { mutableStateOf<String?>(null) }
     var pendingClear by remember { mutableStateOf(false) }
@@ -109,9 +104,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
         }
         if (config != null) {
             savedKey = config.apiKey
-            model = config.model
             timeoutSeconds = config.timeoutSeconds
             retries = config.retries
+            thinking = config.thinking
         }
         loaded = true
     }
@@ -147,7 +142,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "请求地址：${AiEndpoint.chatUrl()}\n只支持这一家，无需填写地址。",
+                    text = "请求地址：${AiEndpoint.chatUrl()}\n模型：${AiEndpoint.DEFAULT_MODEL}（固定）",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -184,9 +179,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (keepAiHistory) {
-                        "换到下一题时仍保留上一题的问答：可以接着刚才的讲解追问。代价是每题都会多花一段历史 token。"
+                        "换题后保留本次问答历史。"
                     } else {
-                        "换到下一题时清空问答历史：省 token，也避免上一题把这一题带偏。"
+                        "换题后清空问答历史。"
                     },
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -227,9 +222,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (existingHasKey) {
-                        "已保存一个 Key（不回显）。填新值会覆盖它，留空则保持原样。"
+                        "已保存，留空则不修改。"
                     } else {
-                        "Key 加密后只存在本机，不会上传，也不会回显。"
+                        "Key 仅加密保存在本机。"
                     },
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -237,94 +232,41 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 )
             }
 
-            // ── ③ 模型 ───────────────────────────────────────────────────
+            // ── ②·补 回答方式 ───────────────────────────────────────────
+            // DeepSeek 官方接口默认开启思考模式；不显式关闭就会每次都先思考，
+            // 首字延迟与 token 消耗都明显更高。这里把选择权交给用户，默认快速。
             Card {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "模型",
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (fetching) {
-                        GlassLoadingIndicator(size = 20.dp)
-                    } else {
-                        // 必须具名传 onClick：SecondaryAction 第二位置参数才是 onClick。
-                        SecondaryAction(
-                            text = "获取可用模型",
-                            enabled = keyOk,
-                            onClick = {
-                                fetching = true
-                                testReport = null
-                                scope.launch {
-                                    val probe = draftConfig(
-                                        key = draftKey.ifBlank { savedKey },
-                                        model = model,
-                                        timeoutSeconds = timeoutSeconds,
-                                        retries = retries
-                                    )
-                                    val result = AiChatClient.listModels(probe, timeoutSeconds)
-                                    fetching = false
-                                    when (result) {
-                                        is AiChatClient.Result.Success -> {
-                                            val ids = result.text.lines().filter { it.isNotBlank() }
-                                            if (ids.isEmpty()) {
-                                                GlassToaster.show("服务端未返回可用的模型")
-                                            } else {
-                                                models = ids
-                                                GlassToaster.show(
-                                                    if (model in ids) {
-                                                        "已获取 ${ids.size} 个模型"
-                                                    } else {
-                                                        // 预置名过期时最该说的话：别让用户以为配好了。
-                                                        "已获取 ${ids.size} 个模型，当前模型不在其中"
-                                                    }
-                                                )
-                                            }
-                                        }
-                                        is AiChatClient.Result.Failure ->
-                                            GlassToaster.show("获取失败：${result.message}")
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
+                Text(
+                    text = "回答方式",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    models.forEach { name ->
-                        GlassFilterChip(
-                            label = name,
-                            selected = name == model,
-                            onClick = { model = name }
-                        )
-                    }
+                    GlassFilterChip(
+                        label = "快速回答",
+                        selected = !thinking,
+                        onClick = { thinking = false }
+                    )
+                    GlassFilterChip(
+                        label = "深度思考",
+                        selected = thinking,
+                        onClick = { thinking = true }
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
-                // 仍保留手填：服务端清单可能取不到（网络/权限），模型名也可能刚改。
-                GlassTextField(
-                    value = model,
-                    onValueChange = {
-                        model = it
-                        testReport = null
-                    },
-                    placeholder = AiEndpoint.DEFAULT_MODEL,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "点上方芯片选择，或直接填模型名。官方文档目前给出的取值是 " +
-                        AiEndpoint.MODELS.joinToString(" / ") { "`$it`" } + "。",
+                    text = if (thinking) {
+                        "先推理再作答，响应较慢。"
+                    } else {
+                        "直接作答，响应更快。"
+                    },
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -378,8 +320,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "超时按「两次收到数据之间的间隔」算，流式回答时只要还在吐字就不会超时。" +
-                        "重试只发生在**一个字都还没吐出来**的时候，避免两段半截回答拼在一起。",
+                    text = "超时按两次数据间隔计算；仅在尚未输出时重试。",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -394,9 +335,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                     onClick = {
                         val config = draftConfig(
                             key = draftKey.ifBlank { savedKey },
-                            model = model,
                             timeoutSeconds = timeoutSeconds,
-                            retries = retries
+                            retries = retries,
+                            thinking = thinking
                         )
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) { AiConfigStore.save(context, config) }
@@ -412,9 +353,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                             }
                             if (reloaded != null) {
                                 savedKey = reloaded.apiKey
-                                model = reloaded.model
                                 timeoutSeconds = reloaded.timeoutSeconds
                                 retries = reloaded.retries
+                                thinking = reloaded.thinking
                             }
                             draftKey = ""
                             GlassToaster.show("已保存")
@@ -450,9 +391,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                             scope.launch {
                                 val probe = draftConfig(
                                     key = draftKey.ifBlank { savedKey },
-                                    model = model,
                                     timeoutSeconds = timeoutSeconds,
-                                    retries = retries
+                                    retries = retries,
+                                    thinking = thinking
                                 )
                                 val result = AiChatClient.testConnection(probe, timeoutSeconds)
                                 testing = false
@@ -536,10 +477,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                                 withContext(Dispatchers.IO) { AiConfigStore.clear(context) }
                                 savedKey = ""
                                 draftKey = ""
-                                model = AiEndpoint.DEFAULT_MODEL
                                 timeoutSeconds = AiConfigRules.DEFAULT_TIMEOUT_SECONDS
                                 retries = AiConfigRules.DEFAULT_RETRIES
-                                models = AiEndpoint.MODELS
+                                thinking = false
                                 testReport = null
                                 GlassToaster.show("已清除 AI 配置")
                             }
@@ -556,7 +496,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 }
             ) {
                 Text(
-                    text = "将删除本机保存的 API Key 与模型、超时设置。此操作不可撤销。",
+                    text = "将删除本机保存的 API Key 与网络设置。此操作不可撤销。",
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -567,7 +507,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
 }
 
 /**
- * 用编辑器草稿拼一份 [AiConfig] 供「获取可用模型 / 测试连接 / 保存」使用。
+ * 用编辑器草稿拼一份 [AiConfig] 供「测试连接 / 保存」使用。
  *
  * [key] 由调用方算好（草稿里的新 Key 优先，留空则沿用已保存的那条）——
  * 与保存逻辑同一口径：界面不回显明文，所以"留空"的语义是"沿用已保存的"，
@@ -575,12 +515,17 @@ fun AiSettingsScreen(onBack: () -> Unit) {
  *
  * [AiConfig.baseUrl] 走默认值 [AiEndpoint.BASE_URL]：端点不可配。
  */
-private fun draftConfig(key: String, model: String, timeoutSeconds: Int, retries: Int): AiConfig =
+private fun draftConfig(
+    key: String,
+    timeoutSeconds: Int,
+    retries: Int,
+    thinking: Boolean
+): AiConfig =
     AiConfig(
         apiKey = key,
-        model = model.trim().ifEmpty { AiEndpoint.DEFAULT_MODEL },
         timeoutSeconds = timeoutSeconds,
-        retries = retries
+        retries = retries,
+        thinking = thinking
     )
 
 /** 用系统浏览器打开链接。没有浏览器时给一句提示，不让 ActivityNotFoundException 崩掉。 */

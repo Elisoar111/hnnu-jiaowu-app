@@ -86,9 +86,14 @@ internal fun SummaryPane(
                             fontWeight = FontWeight.Bold,
                             color = scheme.primary
                         )
-                        // 有未作答的题时把分母写出来：40sp 的「100%」挨着「未作答 7」，
-                        // 不写清分母就像整轮几乎满分（实机复查踩过）。
-                        if (summary.unjudged > 0) {
+                        if (summary.timed) {
+                            Text(
+                                text = "按总题数 ${summary.total} 题计算",
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = scheme.onSurfaceVariant
+                            )
+                        } else if (summary.unjudged > 0) {
                             Text(
                                 text = "按已答的 ${summary.judged} 题算",
                                 fontSize = 11.sp,
@@ -141,7 +146,7 @@ internal fun SummaryPane(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassStatChip(
                         value = "${summary.unjudged}",
-                        label = "未作答",
+                        label = if (summary.timed) "未作答(计错)" else "未作答",
                         modifier = Modifier.weight(1f)
                     )
                     GlassStatChip(

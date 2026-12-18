@@ -602,7 +602,7 @@ private fun XuegongOverviewCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (studentId.isBlank()) "学生工作处 · 只读查看" else "学号 $studentId",
+                    text = if (studentId.isBlank()) "学生工作处" else "学号 $studentId",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -625,12 +625,6 @@ private fun XuegongOverviewCard(
                 text = "xg.hnnu.edu.cn",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "点顶栏刷新可重新读取",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
     }
@@ -745,11 +739,6 @@ private fun LoginView(
                     )
                     SystemStatusBadge(text = "教务学号", tone = SystemTone.Info)
                 }
-                Text(
-                    text = "账号由教务学号带入，不用另填。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 
@@ -796,7 +785,7 @@ private fun LoginView(
                 )
                 if (hasSavedPassword) {
                     Text(
-                        text = "本机已保存过学工系统密码，登录状态失效时会自动重连；如果一直失败，请重新输入密码。",
+                        text = "已保存密码，失效时自动重连。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
@@ -808,15 +797,13 @@ private fun LoginView(
         InsetGroupedSection(Modifier.moduleEntrance(4), header = "关于学工系统") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "学工系统是学校学生工作处的系统，日常请假、节假日去向登记都在这里办理。" +
-                        "密码通常是学校统一发的那个，与教务系统密码不一定相同。",
+                    text = "学工密码与教务密码可能不同。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 18.sp
                 )
                 Text(
-                    text = "本应用只读取你的记录用于查看，不会替你提交任何申请。" +
-                        "密码经系统密钥库加密后仅保存在本机，用于登录状态失效时自动重连。",
+                    text = "密码加密保存在本机，用于自动重连；请假与去向登记结果以学工系统为准。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 18.sp
@@ -859,7 +846,7 @@ private fun LeaveTab(
         if (page.page.items.isEmpty()) {
             SystemEmptyState(
                 title = "没有请假记录",
-                message = "你在学工系统里还没有提交过日常请假。校方入口开放时，可在上方直接填写并提交。"
+                message = "还没有提交过日常请假，可在上方申请。"
             )
         } else {
             page.page.items.forEach { record ->
@@ -1051,7 +1038,7 @@ private fun WhereaboutsTab(
         // 同 LeaveTab：null = 读取失败，"没有批次"是另一种状态（见下方 visibleBatches 分支）。
         SystemEmptyState(
             title = "去向登记读取失败",
-            message = "没有取到学工系统的去向登记数据，请稍后重试。若一直失败，可能是校方入口尚未开放。"
+            message = "请稍后重试；若一直失败，可能是校方入口尚未开放。"
         )
         return
     }
@@ -1066,7 +1053,7 @@ private fun WhereaboutsTab(
         if (visibleBatches.isEmpty()) {
             SystemEmptyState(
                 title = "没有登记批次",
-                message = "学校还没有发布节假日去向登记批次，开放后这里会出现入口。"
+                message = "学校尚未发布去向登记批次。"
             )
         } else {
             InsetGroupedSection(Modifier.moduleEntrance(2), header = "登记批次") {
@@ -1728,7 +1715,7 @@ private fun LeaveFormView(
 
         InsetGroupedSection(
             header = "证明材料",
-            footer = "图片单张不超过 8M；材料上传后由校方审核，非必传（以校方要求为准）。"
+            footer = "单张不超过 8M，非必传。"
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 state.attachments.forEach { (url, name) ->
@@ -1772,7 +1759,7 @@ private fun LeaveFormView(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "提交后请耐心等待校方审批，结果以学工系统为准。",
+            text = "提交后等待校方审批，结果以学工系统为准。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 18.sp,
@@ -2030,7 +2017,7 @@ private fun WhereaboutsFormView(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "提交后如需修改，请在登记开放期内重新进入本页编辑；结果以学工系统为准。",
+            text = "登记开放期内可重新进入本页修改。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 18.sp,

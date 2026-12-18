@@ -15,28 +15,43 @@ import androidx.lifecycle.LifecycleOwner
 import com.hnnujw.course.review.AiChatClient
 import com.hnnujw.course.review.AiConfig
 import com.hnnujw.course.review.AiConfigStore
+import com.hnnujw.course.review.AiPrompts
 import com.hnnujw.course.review.AiUsage
 import com.hnnujw.course.review.ReviewQuestion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 练习页「问 AI」的状态持有者：配置加载、对话历史、用量累计、流式请求状态机。
+ * 练习页「问 AI」的状态持有者：配置加载、对话历史、用量累计、流式请求状态机与取消。
  *
- * 从 PracticeScreen.kt 拆出来 —— 此前这段逻辑长在主 Composable 的 `onAsk` 闭包里
- * （约 60 行嵌套），与收藏、翻页、答题卡的状态挤在一起，谁都不敢动。
- * 现在它是一个独立的普通类，字段全部走 Compose `mutableStateOf`，重组驱动与
- * 原来的 `var aiState by remember { ... }` 完全一致；本类**不做**任何 Composable 排版，
- * 面板 UI 仍在 [AiExplainPanel]。
+ * 本轮重构重点：
+ *  - **可取消**：用 [requestJob] 持有协程；停止生成、切题、离开页面都会取消网络请求，
+ *    不再出现“已经翻到下一题，后台还在给上一题吐字/写历史”；
+ *  - **保留半截答案**：流到一半失败或用户主动停止时，已收到的正文保留下来并给出提示，
+ *    不把用户已经看到的内容整段清空；
+ *  - **完成原因透出**：把 DeepSeek 的 `finish_reason`（如 `length`）转成提示，回答被
+ *    长度截断时明确告知，而不是假装回答完整；
+ *  - **重试上次提问**：[retry] 复用最近一次问题/作答/追问，失败后不必重新输入。
  *
  * ⚠️ 不持有 PracticeSession：练习页重组间 session 引用可能被外层换掉，控制器拿着
- * 过期引用会把答案写串。作答文本由调用方在 `ask` 时显式传入。
+ * 过期引用会把答案写串。作答文本由调用方在 [ask] 时显式传入。
  */
 internal class PracticeAiController(
     private val context: Context,
     private val scope: kotlinx.coroutines.CoroutineScope
 ) {
+    /** 最近一次提问，供失败重试。 */
+    private data class AskRequest(
+        val question: ReviewQuestion,
+        val userAnswer: String,
+        val extra: String
+    ) {
+        /** 写入对话历史的用户侧文本：不需要把整道题重复记一遍。 */
+        val historyText: String get() = extra.ifBlank { "请帮我讲解这道题。" }
+    }
+
     /** DeepSeek 单份配置。初始为空（未配置），等 ON_RESUME 从存储里读。 */
     var config by mutableStateOf(AiConfig())
         private set
@@ -45,26 +60,37 @@ internal class PracticeAiController(
     var state by mutableStateOf<AiUiState>(AiUiState.Idle)
         private set
 
-    /** 本题的对话历史（换题即清空 —— 上一题的问答对下一题是噪声，还白烧 token）。 */
+    /** 本题的对话历史（换题是否清空由「追问上下文」偏好决定）。 */
     var history by mutableStateOf<List<AiTurn>>(emptyList())
         private set
 
-    /** 本题**累计**用量（跨追问累加，换题清零）。null = 服务端一次都没返回过用量。 */
+    /** 本题累计用量（跨追问累加，换题清零）。null = 服务端一次都没返回过用量。 */
     var usageTotal by mutableStateOf<AiUsage?>(null)
         private set
 
+    private var requestJob: Job? = null
+
+    /**
+     * 请求代号。每次发起/取消自增，旧请求的流式回调即使晚到也会被丢弃，
+     * 避免取消后仍往新状态里写上一题的增量。
+     */
+    private var requestSeq = 0L
+    private var lastAsk: AskRequest? = null
+    private var liveAnswer = StringBuilder()
+    private var liveReasoning = StringBuilder()
+
     val configured: Boolean get() = config.isConfigured
 
-    /** 「AI 正在生成」—— 外层拿它画常驻胶囊（面板收起后用户唯一能看到的信号）。 */
+    /** 外层拿它画悬浮球进度环（面板收起后用户唯一能看到的生成信号）。 */
     val busy: Boolean get() = state is AiUiState.Loading || state is AiUiState.Streaming
+
+    /** 是否具备重试条件。失败时展示「重试」。 */
+    val canRetry: Boolean get() = lastAsk != null
 
     /**
      * 从存储重读 AI 配置。
      *
-     * 读它要碰 AndroidKeyStore 解密，主线程同步读会卡首帧，所以走 IO。
-     * 🔴 runCatching 必须包：AndroidKeyStore 读取在真机上可能抛异常
-     * （密钥随卸载/恢复备份失效等），这里又在协程里，裸抛就是崩进程。
-     * 失败按「未配置」处理 —— 「问 AI」按钮本来就有未配置的分流。
+     * 读它要碰 AndroidKeyStore 解密，走 IO；runCatching 防止密钥库损坏时崩进程。
      */
     fun refreshConfig() {
         scope.launch {
@@ -76,92 +102,156 @@ internal class PracticeAiController(
     }
 
     /**
-     * 换题时重置：面板状态、对话历史、累计用量（收藏与面板开合不在这管）。
+     * 换题时重置：取消正在进行的请求、清空面板状态/本题累计用量。
      *
      * @param keepHistory 保留上一题的问答历史（用户可在 AI 设置里开）。
-     *   默认关：把上一题的问答带进下一题，模型容易被无关上下文带偏，还白烧 token。
-     *   打开后上下文延续，"就着刚才那段继续问"就能直接问。
      */
     fun resetForNewQuestion(keepHistory: Boolean = false) {
+        cancelActive()
         state = AiUiState.Idle
-        // 历史是否随题清空由偏好决定；用量始终是"本题累计"，必须归零。
         if (!keepHistory) history = emptyList()
         usageTotal = null
+        lastAsk = null
+        liveAnswer = StringBuilder()
+        liveReasoning = StringBuilder()
+    }
+
+    /** 发起一次讲解请求（含追问）。 */
+    fun ask(question: ReviewQuestion, userAnswer: String, extra: String) {
+        val request = AskRequest(question, userAnswer, extra)
+        lastAsk = request
+        start(request)
+    }
+
+    /** 重试最近一次提问（失败后使用）。 */
+    fun retry() {
+        lastAsk?.let { start(it) }
     }
 
     /**
-     * 发起一次讲解请求（含追问）。[userAnswer] 是用户当前作答（可能为空）。
-     *
-     * 流式增量在 IO 线程到达（客户端已切回主线程回调），用两个 StringBuilder 累积；
-     * state 每次更新都触发一次重组。客户端内部按 60ms 合并过增量，所以不是逐 token 重组。
+     * 停止生成。已收到的正文保留为当前回答，并不再加入历史（避免半截内容被
+     * 当成完整上下文）；用户可继续追问或重试。
      */
-    fun ask(question: ReviewQuestion, userAnswer: String, extra: String) {
+    fun stop() {
+        if (!busy) return
+        val text = liveAnswer.toString()
+        val reasoning = liveReasoning.toString()
+        cancelActive()
+        state = if (text.isNotBlank()) {
+            AiUiState.Done(
+                text = text,
+                reasoning = reasoning,
+                usage = null,
+                notice = "已停止生成",
+                recordedInHistory = false
+            )
+        } else {
+            AiUiState.Done(
+                text = "",
+                reasoning = reasoning,
+                usage = null,
+                notice = "已停止生成",
+                recordedInHistory = false
+            )
+        }
+    }
+
+    private fun cancelActive() {
+        requestSeq++
+        requestJob?.cancel()
+        requestJob = null
+    }
+
+    private fun start(request: AskRequest) {
         val currentConfig = config
         if (!currentConfig.isConfigured) {
             state = AiUiState.Failed("还没有配置好 AI，请先到「AI 答疑设置」填写 DeepSeek 的 API Key")
             return
         }
+        cancelActive()
+        val seq = requestSeq
+        liveAnswer = StringBuilder()
+        liveReasoning = StringBuilder()
         state = AiUiState.Loading
-        // 先把「用户问了什么」记进历史，请求回来再补上 AI 的回答。
-        // 用户追问「为什么」时模型能看到上几轮在聊什么（2026-10 用户要求）。
-        val asked = extra.ifBlank { "请帮我讲解这道题。" }
-        scope.launch {
-            val answer = StringBuilder()
-            val reasoning = StringBuilder()
+
+        val asked = request.historyText
+        val job = scope.launch {
+            val answer = liveAnswer
+            val reasoning = liveReasoning
             suspend fun runOnce(): AiChatClient.Result =
                 AiChatClient.askAboutQuestion(
                     config = currentConfig,
-                    question = question,
-                    userAnswer = userAnswer,
-                    extraPrompt = extra,
+                    question = request.question,
+                    userAnswer = request.userAnswer,
+                    extraPrompt = request.extra,
                     history = history.map { AiChatClient.Turn(it.role, it.text) },
                     timeoutSeconds = currentConfig.timeoutSeconds,
                     retries = currentConfig.retries,
                     onDelta = { delta ->
-                        answer.append(delta)
-                        state = AiUiState.Streaming(answer.toString(), reasoning.toString())
+                        if (seq == requestSeq) {
+                            answer.append(delta)
+                            state = AiUiState.Streaming(answer.toString(), reasoning.toString())
+                        }
                     },
                     onReasoning = { delta ->
-                        reasoning.append(delta)
-                        state = AiUiState.Streaming(answer.toString(), reasoning.toString())
+                        if (seq == requestSeq) {
+                            reasoning.append(delta)
+                            state = AiUiState.Streaming(answer.toString(), reasoning.toString())
+                        }
                     }
                 )
 
-            // 只支持 DeepSeek 一家，没有"换一条档案重试"的余地：
-            // 失败就如实报错，让用户去设置页改 Key / 模型。
-            when (val result = runOnce()) {
+            val result = runOnce()
+            if (seq != requestSeq) return@launch
+            when (result) {
                 is AiChatClient.Result.Success -> {
                     history = (history + AiTurn(asked, true) + AiTurn(result.text, false))
-                        .takeLast(AiChatClient.HISTORY_LIMIT)
-                    // 累计用量：只有服务端确实返回了用量才加。
-                    // 服务端不返回时保持原值（而不是当成 0 加），否则
-                    // "没返回"会被算成"这轮 0 token"，总数偏小且无从察觉。
+                        .takeLast(AiPrompts.HISTORY_LIMIT)
                     result.usage?.let { turn ->
                         usageTotal = (usageTotal ?: AiUsage.Zero) + turn
                     }
-                    // reasoning 一并带进 Done：思考过程要在流式结束后
-                    // 仍能折叠回看（此前丢了，流式一结束就永久消失）。
-                    state = AiUiState.Done(result.text, result.reasoning, result.usage)
+                    state = AiUiState.Done(
+                        text = result.text,
+                        reasoning = result.reasoning,
+                        usage = result.usage,
+                        notice = noticeFor(result.finishReason),
+                        recordedInHistory = true
+                    )
                 }
                 is AiChatClient.Result.Failure -> {
-                    // 失败**不入历史**：失败的那句不是有效上下文，留在里面
-                    // 会让模型以为用户问过一个根本没得到答案的问题。
-                    state = AiUiState.Failed(result.message)
+                    val partial = answer.toString()
+                    if (partial.isNotBlank()) {
+                        // 保留已经生成的部分供用户查看；同时记入历史，后续追问有上下文。
+                        history = (history + AiTurn(asked, true) + AiTurn(partial, false))
+                            .takeLast(AiPrompts.HISTORY_LIMIT)
+                        state = AiUiState.Done(
+                            text = partial,
+                            reasoning = reasoning.toString(),
+                            usage = null,
+                            notice = result.message,
+                            recordedInHistory = true
+                        )
+                    } else {
+                        state = AiUiState.Failed(result.message)
+                    }
                 }
             }
         }
+        requestJob = job
+    }
+
+    /** 官方 `finish_reason` → 展示给用户的提示。`stop` 是正常结束，不提示。 */
+    private fun noticeFor(finishReason: String): String? = when (finishReason) {
+        "length" -> "回答达到长度上限，可能不完整"
+        "content_filter" -> "回答被内容安全策略截断"
+        "insufficient_system_resource" -> "服务端资源不足，回答被中断"
+        "aborted" -> "回答被中断"
+        else -> null
     }
 }
 
 /**
  * 创建并记住练习页的 [PracticeAiController]，并挂上「每次回到本页重读配置」的生命周期。
- *
- * 🔴 每次回到本页都重读配置（而不是只读一次）：从 AI 设置页配好再返回时，
- * 本页并没有被销毁重建，若只读一次就会一直是"未配置" —— 按钮永远停在
- * 「配置 AI」，用户以为没保存成功（2026-10 用户报「没有 AI 配置界面」）。
- *
- * 用 LifecycleEventObserver 而不是 LifecycleResumeEffect：项目只依赖
- * lifecycle-runtime-ktx，没有 lifecycle-runtime-compose，那个 Composable 不可用。
  */
 @Composable
 internal fun rememberPracticeAiController(context: Context): PracticeAiController {
@@ -174,7 +264,11 @@ internal fun rememberPracticeAiController(context: Context): PracticeAiControlle
             if (event == Lifecycle.Event.ON_RESUME) controller.refreshConfig()
         }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            // 离开页面时取消在途请求，避免协程虽随 scope 取消、OkHttp 调用却还挂着。
+            controller.stop()
+        }
     }
     return controller
 }
