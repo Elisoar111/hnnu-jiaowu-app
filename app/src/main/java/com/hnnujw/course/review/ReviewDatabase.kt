@@ -954,6 +954,68 @@ class ReviewDatabase private constructor(context: Context) :
         }
     }
 
+    /**
+     * 把题从错题本移出（只删 `wrong_book` 行）。
+     *
+     * 只删错题本记录：题目本身、答题记录与收藏都保留；以后再次答错时，
+     * [recordAnswers] 会照常把它重新收录为一道新错题。
+     */
+    fun removeWrongEntries(entries: List<WrongBookEntry>) {
+        if (entries.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (entry in entries) {
+                db.delete(
+                    "wrong_book",
+                    "bank_id = ? AND question_id = ?",
+                    arrayOf(entry.question.bankId, entry.question.id)
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * 撤销移出：按移出前的掌握数据写回 `wrong_book`。
+     *
+     * 题库或题目已被删除时直接跳过（不能凭空造回一条没有题目的错题）。
+     */
+    fun restoreWrongEntries(entries: List<WrongBookEntry>) {
+        if (entries.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (entry in entries) {
+                val q = entry.question
+                val exists = db.rawQuery(
+                    "SELECT 1 FROM questions WHERE bank_id = ? AND qid = ?",
+                    arrayOf(q.bankId, q.id)
+                ).use { it.moveToFirst() }
+                if (!exists) continue
+                db.execSQL(
+                    "INSERT OR REPLACE INTO wrong_book " +
+                        "(bank_id, question_id, wrong_count, last_wrong_at, mastered, streak, due_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    arrayOf<Any>(
+                        q.bankId,
+                        q.id,
+                        entry.wrongCount,
+                        entry.lastWrongAt,
+                        if (entry.mastered) 1 else 0,
+                        entry.streak,
+                        entry.dueAt
+                    )
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     data class Overview(
         val total: Int,
         val answered: Int,

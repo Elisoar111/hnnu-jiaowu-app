@@ -94,6 +94,7 @@ class WrongStatusTest {
         assertEquals(WrongSort.LastWrong, WrongSort.fromName("garbage"))
         assertEquals(WrongSort.WrongCount, WrongSort.fromName("WrongCount"))
         assertEquals(WrongSort.Status, WrongSort.fromName("Status"))
+        assertEquals(WrongSort.Chapter, WrongSort.fromName("Chapter"))
     }
 
     // ── wrongStatusOrder ─────────────────────────────────────────────

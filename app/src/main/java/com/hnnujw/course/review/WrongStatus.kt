@@ -77,7 +77,8 @@ enum class WrongStatusFilter(val label: String) {
 enum class WrongSort(val label: String) {
     LastWrong("最近答错"),
     WrongCount("错误最多"),
-    Status("按掌握状态");
+    Status("按掌握状态"),
+    Chapter("按章节");
 
     companion object {
         fun fromName(name: String?): WrongSort =

@@ -279,4 +279,59 @@ class WrongBookLogicTest {
         val s = dueLabel(0L, now = 1_000L)
         assertTrue(s.isNotBlank())
     }
+
+    // ── 关键词搜索 ───────────────────────────────────────────────────
+
+    private fun queryEntry(
+        id: String,
+        stem: String = "题干 $id",
+        chapter: String = "第一章",
+        options: List<String> = listOf("甲", "乙"),
+        answer: String = "A"
+    ) = ReviewDatabase.WrongBookEntry(
+        question = q(id).copy(stem = stem, chapter = chapter, options = options, answer = answer),
+        wrongCount = 1, mastered = false, streak = 0, dueAt = 0L, lastWrongAt = 0L
+    )
+
+    @Test
+    fun `空搜索词返回全部`() {
+        val list = listOf(queryEntry("a"), queryEntry("b"))
+        assertEquals(list, filterWrongByQuery(list, ""))
+        assertEquals(list, filterWrongByQuery(list, "   "))
+    }
+
+    @Test
+    fun `搜索匹配题干章节选项与答案并忽略大小写`() {
+        val list = listOf(
+            queryEntry("a", stem = "Java 中的继承", chapter = "第一章", options = listOf("extends", "implements"), answer = "A"),
+            queryEntry("b", stem = "毛泽东思想", chapter = "第二章", options = listOf("甲", "乙"), answer = "B")
+        )
+        assertEquals(listOf("a"), filterWrongByQuery(list, "java").map { it.question.id })
+        assertEquals(listOf("a"), filterWrongByQuery(list, "extends").map { it.question.id })
+        assertEquals(listOf("b"), filterWrongByQuery(list, "第二章").map { it.question.id })
+        assertEquals(listOf("b"), filterWrongByQuery(list, "b").map { it.question.id })
+    }
+
+    @Test
+    fun `搜索无命中返回空列表`() {
+        val list = listOf(queryEntry("a", stem = "题干"))
+        assertTrue(filterWrongByQuery(list, "不存在的关键词").isEmpty())
+    }
+
+    // ── 按章节排序 ───────────────────────────────────────────────────
+
+    @Test
+    fun `按章节排序遵循自然序且未分章排在最后`() {
+        val list = listOf(
+            chapterEntry("c", "", mastered = false),
+            chapterEntry("b", "第十章"),
+            chapterEntry("a", "第二章"),
+            chapterEntry("d", "第一章"),
+            chapterEntry("e", "第二章", mastered = true)
+        )
+        val ids = sortWrongEntries(list, WrongSort.Chapter).map { it.question.id }
+        // 第一、二、十章按数字顺序；同章内保持稳定；未分章最后。
+        assertEquals(listOf("d", "a", "e", "b", "c"), ids)
+    }
+
 }

@@ -51,6 +51,27 @@ fun filterWrongByChapter(
 }
 
 /**
+ * 按关键词搜索错题：匹配题干、章节、选项与答案，忽略大小写与首尾空白。
+ *
+ * 与「题库管理」页的搜索口径保持一致（那边搜题干 / 章节 / 答案）；错题本里
+ * 选项内容也直接展示在详情里，一并纳入可以减少"我记得选项里有这个词"却搜不到的情况。
+ */
+fun filterWrongByQuery(
+    entries: List<ReviewDatabase.WrongBookEntry>,
+    query: String
+): List<ReviewDatabase.WrongBookEntry> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return entries
+    return entries.filter { entry ->
+        val q = entry.question
+        q.stem.contains(needle, ignoreCase = true) ||
+            q.chapter.contains(needle, ignoreCase = true) ||
+            q.answer.contains(needle, ignoreCase = true) ||
+            q.options.any { it.contains(needle, ignoreCase = true) }
+    }
+}
+
+/**
  * 收藏题里出现过的章节及其题数，按章节自然序排列。
  *
  * 与 [wrongChapterCounts] 同一套口径（空章节归入 [UNCHAPTERED_LABEL]），
@@ -111,6 +132,13 @@ fun sortWrongEntries(
     )
     WrongSort.Status -> entries.sortedWith(
         compareBy<ReviewDatabase.WrongBookEntry> { wrongStatusOrder(it.status) }
+            .thenByDescending { it.wrongCount }
+            .thenByDescending { it.lastWrongAt }
+    )
+    WrongSort.Chapter -> entries.sortedWith(
+        // 空章节排在最后；同章节内按错误次数与最近答错兜底，顺序稳定。
+        compareBy<ReviewDatabase.WrongBookEntry> { it.question.chapter.isBlank() }
+            .thenBy { chapterSortKey(it.question.chapter.ifBlank { UNCHAPTERED_LABEL }) }
             .thenByDescending { it.wrongCount }
             .thenByDescending { it.lastWrongAt }
     )
