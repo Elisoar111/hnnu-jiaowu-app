@@ -4,6 +4,16 @@
 > 自 1.0.68 起，每个版本的更新日志以 `release-notes/vX.Y.Z.md` 为唯一数据源，由 CI 扇出到本文件、GitHub Release 与应用内更新提示。
 > 1.0.67 未发布：该 tag 的流水线在版本号校验步骤失败，未产出任何 Release，内容顺延至 1.0.68。
 
+## [1.3.8] - 2026-12-19
+
+### 更新
+
+- **双源并行检查**（`network/AppUpdateChecker.kt`）：同时请求 Gitee 与 GitHub 的最新 Release。一端失败时仍使用另一端；两端版本不同时取更高版本；版本相同时合并说明、强制更新标记、SHA-256 与下载线路。
+- **GitHub 加速线路**：为 GitHub 的 APK 直链自动生成 `https://gh-proxy.com/` 前缀的加速地址，与 Gitee、GitHub 直连并列。
+- **多线路自动回退**（`network/AppDownloader.kt`）：新增按顺序尝试多条下载路线的重载，前一条失败会自动尝试下一条，且每条线路都经过 ZIP、APK 结构、签名与 SHA-256 校验。
+- **更新弹窗渠道展示**（`ui/update/AppUpdateDialog.kt`）：展示 Gitee、GitHub 加速、GitHub 直连按钮以及两个平台的发布页入口，不再只指向 Gitee。
+- 文档与文案同步说明双源更新；版本号提升至 1.3.8（10308）。
+
 ## [1.3.7] - 2026-12-04
 
 ### �����ϰ
