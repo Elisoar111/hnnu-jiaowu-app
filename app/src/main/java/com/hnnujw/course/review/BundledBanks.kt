@@ -173,6 +173,32 @@ object BundledBanks {
         }
 
     /**
+     * 已导入内置题库的内容补丁：补齐空白解析，并订正有据可查的错误答案。
+     *
+     * 只改 questions 表里仍然为空的 explanation，且答案订正带原答案与原题干双条件；
+     * 因此用户改过的题干、解析以及 records / wrong_book / favorites 都不会被覆盖。
+     * 每版内容修订只跑一次，修订号存在 ReviewPrefs 里。
+     */
+    suspend fun syncImportedContent(context: Context, db: ReviewDatabase) {
+        if (ReviewPrefs.bundledContentRevision(context) >= CONTENT_REVISION) return
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val spec = SPECS.first { it.assetPath == JAVA_BANK_ASSET }
+                if (db.bankExists(spec.bankName)) {
+                    val bank = parseJsonBank(readAsset(context, spec.assetPath), fallbackName = spec.bankName)
+                    require(bank.questions.isNotEmpty()) {
+                        bank.errors.firstOrNull() ?: "题库里没有可用的题目"
+                    }
+                    db.patchImportedQuestionContent(spec.bankName, bank.questions, JAVA_ANSWER_FIXES)
+                }
+                ReviewPrefs.setBundledContentRevision(context, CONTENT_REVISION)
+            }.onFailure { e ->
+                Log.w(TAG, "syncImportedContent 失败：${e.message}")
+            }
+        }
+    }
+
+    /**
      * 读一个 assets 文件为 UTF-8 文本。
      *
      * 刻意**不用** `bufferedReader().readText()`：那个重载按平台默认字符集解码，
@@ -183,5 +209,13 @@ object BundledBanks {
             input.readBytes().toString(Charsets.UTF_8)
         }
 
+    private const val JAVA_BANK_ASSET = "review/java_programming_tutorial.json"
+
+    /** 源答案键把第 92 题标成了 D；正确语法是 A（return 表达式;）。 */
+    private val JAVA_ANSWER_FIXES: Map<String, Pair<String, String>> = mapOf(
+        "92" to ("D" to "A")
+    )
+
+    private const val CONTENT_REVISION = 1
     private const val TAG = "BundledBanks"
 }

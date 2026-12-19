@@ -385,6 +385,69 @@ class ReviewDatabaseTest {
     }
 
     @Test
+    fun `内容补丁只补齐空解析并订正已知答案且保留记录`() {
+        val bankName = "Java程序设计教程"
+        val options = listOf("return  表达式;", "returning  表达式;", "return  (表达式)", "return  [表达式];")
+        val stem92 = "return语句的语法格式为（ ）。"
+        val bankId = db.importBank(
+            bankName,
+            listOf(
+                ReviewQuestion(
+                    id = "92",
+                    type = ReviewQuestion.TYPE_SINGLE,
+                    stem = stem92,
+                    options = options,
+                    answer = "D",
+                    chapter = "单项选择题",
+                    explanation = ""
+                ),
+                ReviewQuestion(
+                    id = "q2",
+                    type = ReviewQuestion.TYPE_SINGLE,
+                    stem = "题干q2",
+                    options = listOf("甲", "乙"),
+                    answer = "A",
+                    chapter = "第一章",
+                    explanation = "用户自己写的解析"
+                )
+            )
+        )
+        db.recordAnswers(listOf(ReviewDatabase.AnswerRecord(bankId, "92", correct = false)))
+
+        db.patchImportedQuestionContent(
+            bankName,
+            listOf(
+                ReviewQuestion(
+                    id = "92",
+                    type = ReviewQuestion.TYPE_SINGLE,
+                    stem = stem92,
+                    options = options,
+                    answer = "A",
+                    chapter = "单项选择题",
+                    explanation = "return 语句的格式为 return 表达式;。"
+                ),
+                ReviewQuestion(
+                    id = "q2",
+                    type = ReviewQuestion.TYPE_SINGLE,
+                    stem = "题干q2",
+                    options = listOf("甲", "乙"),
+                    answer = "A",
+                    chapter = "第一章",
+                    explanation = "题库解析不应覆盖用户解析"
+                )
+            ),
+            mapOf("92" to ("D" to "A"))
+        )
+
+        val fixed = db.question(bankId, "92")!!
+        assertEquals("A", fixed.answer)
+        assertEquals("return 语句的格式为 return 表达式;。", fixed.explanation)
+        val custom = db.question(bankId, "q2")!!
+        assertEquals("用户自己写的解析", custom.explanation)
+        assertEquals("补丁不能删除错题记录", 1, db.overview(bankId).wrongPending)
+    }
+
+    @Test
     fun `按 id 读不到的题返回 null`() {
         val bankId = importBank(count = 1)
         assertNull(db.question(bankId, "不存在"))

@@ -30,8 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.hnnujw.course.manager.AppThemeCoordinator
 import com.hnnujw.course.manager.UserManager
+import com.hnnujw.course.review.BundledBanks
 import com.hnnujw.course.review.ExamTiming
 import com.hnnujw.course.review.PracticeLaunch
 import com.hnnujw.course.review.PracticeResume
@@ -73,6 +75,9 @@ class ReviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         UserManager.getInstance().init(applicationContext)
+        lifecycleScope.launch {
+            BundledBanks.syncImportedContent(applicationContext, ReviewDatabase.get(applicationContext))
+        }
         setContent {
             CourseSelectorTheme {
                 // 🔴 复习模块此前**没有 overlay 宿主**：`GlassToaster.show()` 只是往一个
@@ -387,9 +392,8 @@ private fun ReviewFlow(
                     },
                     onOpenWrongBook = { page = ReviewPage.WrongBook(bankId) },
                     onOpenFavorites = { page = ReviewPage.Favorites(bankId) },
-                    // 只把**属于本题库**的存档交出去：在 A 库详情页看到 B 库的续练卡片，
-                    // 点下去会打开另一门课的一轮练习，那是纯粹的惊吓。
-                    resume = resume?.takeIf { it.launch.bankId == bankId && !it.launch.onlyWrong && !it.launch.onlyFavorite },
+                    // 只把属于本题库的存档交出去；错题本/收藏练习同样可以继续。
+                    resume = resume?.takeIf { it.launch.bankId == bankId },
                     onResumePractice = {
                         val saved = resume?.takeIf { it.launch.bankId == bankId } ?: return@BankDetailScreen
                         resumeIndex = saved.index

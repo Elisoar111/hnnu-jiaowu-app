@@ -129,6 +129,48 @@ class ReviewDatabase private constructor(context: Context) :
         ).use { it.moveToFirst() }
 
     /**
+     * 原地修补已导入题库的题目内容：只补齐空解析，并按 [answerFixes]（qid → 原答案 to 新答案）
+     * 订正已知错误答案。答案订正额外比对题干，避免误改用户自己编辑过的题。
+     *
+     * 不删除任何题，不改 records / wrong_book / favorites。
+     */
+    fun patchImportedQuestionContent(
+        bankName: String,
+        questions: List<ReviewQuestion>,
+        answerFixes: Map<String, Pair<String, String>> = emptyMap()
+    ) {
+        val db = writableDatabase
+        val bankId = db.query(
+            "banks", arrayOf("id"), "name = ?", arrayOf(bankName), null, null, null
+        ).use { if (it.moveToFirst()) it.getString(0) else null } ?: return
+        db.beginTransaction()
+        try {
+            questions.forEach { q ->
+                if (q.explanation.isNotBlank()) {
+                    db.update(
+                        "questions",
+                        ContentValues().apply { put("explanation", q.explanation) },
+                        "bank_id = ? AND qid = ? AND (explanation IS NULL OR TRIM(explanation) = '')",
+                        arrayOf(bankId, q.id)
+                    )
+                }
+                val fix = answerFixes[q.id]
+                if (fix != null) {
+                    db.update(
+                        "questions",
+                        ContentValues().apply { put("answer", fix.second) },
+                        "bank_id = ? AND qid = ? AND answer = ? AND stem = ?",
+                        arrayOf(bankId, q.id, fix.first, q.stem)
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
      * 内置题库改名的存量迁移（2026-10 两个内置库启用正式课名，对照表在 [BundledBanks.RENAMED_BANKS]）。
      *
      * 老设备已按旧名导入的库不会因改名被重复导入（自动导入门槛是「一个库都没有」），

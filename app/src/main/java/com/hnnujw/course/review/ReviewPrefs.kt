@@ -24,6 +24,7 @@ object ReviewPrefs {
     private const val KEY_AUTO_NEXT = "auto_next"
     private const val KEY_DEMO_SEEDED = "demo_bank_seeded"
     private const val KEY_KEEP_AI_HISTORY = "keep_ai_history"
+    private const val KEY_BUNDLED_CONTENT_REV = "bundled_content_rev"
 
     /** 是否打乱选项显示顺序。 */
     fun isShuffleOptions(context: Context): Boolean =
@@ -67,6 +68,14 @@ object ReviewPrefs {
 
     fun setDemoBankSeeded(context: Context, seeded: Boolean) {
         prefs(context).edit().putBoolean(KEY_DEMO_SEEDED, seeded).apply()
+    }
+
+    /** 已应用的内置题库内容修订号；0 表示尚未同步过。 */
+    fun bundledContentRevision(context: Context): Int =
+        prefs(context).getInt(KEY_BUNDLED_CONTENT_REV, 0)
+
+    fun setBundledContentRevision(context: Context, revision: Int) {
+        prefs(context).edit().putInt(KEY_BUNDLED_CONTENT_REV, revision).apply()
     }
 
     private fun prefs(context: Context) =

@@ -14,7 +14,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 于 1995 年 5 月 23 日由 Sun 公司正式发布；1991 年只是 Green 项目开始研发的时间。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -30,7 +30,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 的前身是 Sun 公司为智能家电等嵌入式设备研发的面向对象语言 Oak（橡树）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -46,7 +46,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "1991 年 Sun 成立研究小组开发 Oak 语言，后来更名为 Java。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -62,7 +62,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "1995 年 5 月，Sun 公司在 SunWorld 大会上正式向外界发布 Java 语言。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -78,7 +78,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "1996 年 1 月，Sun 公司发布第一个开发工具包 JDK 1.0。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -94,7 +94,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "1997 年 2 月发布 JDK 1.1，增加了内部类、JDBC 等特性。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -110,7 +110,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "1998 年 12 月发布 JDK 1.2，即 Java 2 平台。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -126,7 +126,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "2005 年 6 月 JavaOne 大会上，Sun 公司公开 Java SE 6，并取消版本名中的数字 2。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -142,7 +142,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "2009 年 Oracle（甲骨文）公司宣布收购 Sun，并于 2010 年完成收购。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -158,7 +158,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java SE（标准版）用于桌面应用开发，是 Java 技术的核心。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -174,7 +174,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java EE（企业版）用于开发企业级分布式网络程序，如电子商务网站和 ERP 系统。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -190,7 +190,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java ME（微型版）面向移动电话、掌上电脑等嵌入式设备。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -206,7 +206,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java SE 是 Java Platform Standard Edition 的缩写，中文为标准版。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -222,7 +222,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 是面向对象的程序设计语言，不是面向过程的，因此 A 项说法错误。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -238,7 +238,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 程序以类为基本组成单元，所有代码都写在类中。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -254,7 +254,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "javac 将 .java 源文件编译为 .class 字节码文件。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -270,7 +270,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 源文件的扩展名是 .java。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -286,7 +286,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 字节码文件的扩展名是 .class。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -302,7 +302,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "字节码不能直接在操作系统上运行，必须由 Java 虚拟机解释或即时编译执行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -318,7 +318,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java Virtual Machine 的英文缩写是 JVM。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -334,7 +334,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "以 // 开头到本行结束的注释是单行注释。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -350,7 +350,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "以 /* 开始、以 */ 结束的注释是多行注释（块注释）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -366,7 +366,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "以 /** 开始、以 */ 结束的是文档注释，可用 javadoc 生成 API 文档。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -382,7 +382,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 编码规范通常建议每一层缩进使用 4 个空格。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -398,7 +398,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "按教材及常见 Java 编码规范，单行代码长度最好不要超过 120 个字符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -414,7 +414,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "程序开发流程的第一步是需求分析，明确需要解决的问题。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -430,7 +430,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "编译程序用于检查语法错误，并将源文件转换为字节码文件。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -446,7 +446,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "javac 是 JDK 提供的 Java 编译器命令。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -462,7 +462,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "java 命令用于启动 JVM 并运行字节码主类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -478,7 +478,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Eclipse 采用插件化架构，其设计思想是“一切皆为插件”。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -494,7 +494,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 标识符由字母、数字、下划线（_）和美元符号（$）组成。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -510,7 +510,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "标识符首字符必须是字母、下划线或美元符号，不能是数字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -526,7 +526,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 标识符区分大小写，Dog 和 dog 是两个不同的标识符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -542,7 +542,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "常量名通常全部大写，多个单词之间用下划线连接，如 MAX_VALUE。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -558,7 +558,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "类名采用大驼峰命名法，首字母通常大写，如 Student。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -574,7 +574,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "关键字和保留字具有特殊含义，不能作为用户自定义标识符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -590,7 +590,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "变量用于在程序运行期间临时存放数据，其值可以改变。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -606,7 +606,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "在类体中、方法之外声明的变量称为成员变量。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -622,7 +622,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "在方法内部声明的变量称为局部变量，只在该方法内有效。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -638,7 +638,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "局部变量没有默认值，使用前必须先赋值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -654,7 +654,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "局部变量与成员变量同名时，局部变量优先，成员变量被隐藏，可用 this 访问。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -670,7 +670,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "用 final 修饰的变量值不能改变，即常量，也称 final 变量。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -686,7 +686,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "声明常量不仅要指定数据类型，还需要用 final 关键字限定。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -702,7 +702,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "byte 占 1 个字节即 8 位，取值范围为 -128 到 127。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -718,7 +718,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "short 占 2 个字节，取值范围是 -32768 到 32767。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -734,7 +734,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "int 占 4 个字节，即 32 位。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -750,7 +750,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "long 占 8 个字节，即 64 位，书写时建议加 L 后缀。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -766,7 +766,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "float 表示单精度浮点型，占 32 位。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -782,7 +782,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "double 表示双精度浮点型，占 64 位。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -798,7 +798,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "boolean 表示布尔型，只有 true 和 false 两个取值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -814,7 +814,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "char 表示字符型，占 16 位，用于表示单个字符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -830,7 +830,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "八进制整数以数字 0 开头，例如 010 表示十进制的 8。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -846,7 +846,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "十六进制整数以 0X 或 0x 开头，例如 0x1F。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -862,7 +862,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "十进制整数不能以 0 开头（数字 0 本身除外），否则会被当作八进制数。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -878,7 +878,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "数据从低级类型向高级类型转换时由系统自动完成，称为自动类型转换。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -894,7 +894,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "把高优先级类型赋给低优先级变量时必须强制转换，可能产生溢出或精度损失。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -910,7 +910,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "科学计数法用 E 或 e 表示指数部分，如 1.2e3 表示 1200.0。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -926,7 +926,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "不同类型数据混合运算时，结果会自动提升为精度最高的数据类型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -942,7 +942,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "两个整数相除结果仍为整数，小数部分直接舍去而不是四舍五入。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -958,7 +958,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "自增（自减）运算符前置时，先增（减）1，再把新值用于表达式。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -974,7 +974,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "关系运算符用于比较两个操作数，结果只有 true 或 false 两种布尔值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -990,7 +990,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "条件运算符是 Java 唯一的三元运算符，格式为 表达式1 ? 表达式2 : 表达式3。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1006,7 +1006,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "条件表达式先计算表达式1，它必须是布尔型，为 true 取表达式2，否则取表达式3。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1022,7 +1022,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "结构化程序设计的三种基本结构是顺序结构、选择结构和循环结构。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1038,7 +1038,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "按照代码先后顺序自上而下执行的结构是顺序结构。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1054,7 +1054,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "根据条件是否成立决定执行哪条分支的是选择结构。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1070,7 +1070,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "循环结构分为先判断条件的当型循环和先执行后判断的直到型循环。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1086,7 +1086,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "if 语句的条件表达式必须是布尔型，Java 不允许用整数 1/0 代替真假。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1102,7 +1102,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "if 语句块只有一条语句时可以省略大括号，但建议保留以提高可读性。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1118,7 +1118,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "if-else 语句在条件为 true 时执行语句块1，否则执行语句块2。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1134,7 +1134,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "if-else if-else 中所有条件都为 false 时，执行最后一个 else 对应的语句块。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1150,7 +1150,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "switch 表达式可为整型、字符型、枚举或字符串类型（Java 7 起支持 String）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1166,7 +1166,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "case 后的常量表达式必须与 switch 表达式的数据类型兼容且值相同。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1182,7 +1182,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "switch 中没有匹配的 case 时，执行 default 后的语句。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1198,7 +1198,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "while 语句的语法格式为 while (表达式) { 语句块 }。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1214,7 +1214,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "循环体中应有使循环条件趋于结束的语句，否则会形成死循环。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1230,7 +1230,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "do-while 语句的语法格式为 do { 语句块 } while (表达式);。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1246,7 +1246,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "do-while 先执行一次循环体，再判断条件表达式是否继续循环。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1262,7 +1262,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "do-while 的循环体至少执行一次，而 while 可能一次也不执行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1278,7 +1278,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "for 语句格式为 for (表达式1; 表达式2; 表达式3) { 语句块 }。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1294,7 +1294,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "表达式1用于循环变量初始化，只在循环开始前执行一次。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1310,7 +1310,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "表达式2是循环条件，用来判断是否继续执行循环体。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1326,7 +1326,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "表达式3用于更新循环变量，多数情况下是自增或自减表达式。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1342,7 +1342,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "for 的执行顺序是：表达式1 → 表达式2 → 循环体 → 表达式3。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1358,7 +1358,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "循环体内包含另一个完整的循环结构称为循环嵌套。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1374,7 +1374,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "嵌套的各层循环必须完整包含，相互之间不允许交叉。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1390,7 +1390,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "break 语句可跳出 switch 结构或当前循环，转去执行后面的语句。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1406,7 +1406,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "break 通常与 if 语句配合，在满足条件时跳出循环。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1422,7 +1422,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "continue 语句结束本次循环，跳过其后语句，进入下一次循环。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1438,7 +1438,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "break 终止整个循环，continue 只结束本次循环，二者作用不同。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1454,7 +1454,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "return 语句用在方法中，用于终止当前方法并返回到调用处。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1468,9 +1468,9 @@
         "return  (表达式)",
         "return  [表达式];"
       ],
-      "answer": "D",
+      "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "return 语句的格式为“return 表达式;”，无返回值的方法直接写“return;”。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1486,7 +1486,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "return 后面的代码不可达，不会被执行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1502,7 +1502,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "对象具有属性（数据）和行为（方法）两个特征。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1518,7 +1518,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "类是对具有共同特征的对象的概括、归纳和抽象表达。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1534,7 +1534,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "对象是类的一个实例，类是创建对象的模板。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1550,7 +1550,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "面向对象程序设计的三大基本特征是封装、继承和多态。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1566,7 +1566,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "封装隐藏对象的实现细节，只通过接口对外提供访问，是 OOP 的核心思想。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1582,7 +1582,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "继承中被继承的类称为超类或父类，继承者称为子类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1598,7 +1598,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "多态性可表示为“一个对外接口，多种实现方法”。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1614,7 +1614,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "一个类的定义一般包括类声明和类体两部分。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1630,7 +1630,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "类体中一般包括成员变量和成员方法的定义。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1646,7 +1646,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "成员方法不需要返回值时，返回类型使用 void 关键字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1662,7 +1662,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "方法重载是指同一个类中方法名相同而参数列表不同的多个方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1678,7 +1678,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "方法重载要求方法名相同、参数不同，与返回值类型无关。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1694,7 +1694,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "this 关键字表示当前对象，可用来访问当前类的成员变量和方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1710,7 +1710,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "this() 用于调用本类其他构造方法，它必须是构造方法中的第一条语句。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1726,7 +1726,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "构造方法没有返回值，也不能写 void 返回类型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1742,7 +1742,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "构造方法在用 new 创建对象时由系统自动调用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1758,7 +1758,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "构造方法可有访问控制修饰符，但不能被 static、abstract、final 等修饰。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1774,7 +1774,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "创建对象一般包括声明对象引用和实例化对象两个步骤。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1790,7 +1790,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "new 关键字用于为对象分配内存并调用构造方法完成实例化。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1806,7 +1806,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "创建对象后，通过“.”运算符调用对象的成员变量和成员方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1822,7 +1822,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "private 修饰的成员只能被本类的方法访问和修改，保护级别最高。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1838,7 +1838,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "类没有任何访问控制符时具有默认（包）访问权限，只能被同一个包中的类访问。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1854,7 +1854,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "protected 成员可被本类、同包中的其他类以及不同包中的子类访问。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1870,7 +1870,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "public 类可被所有类访问，跨包使用时需要用 import 语句导入。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1886,7 +1886,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "访问控制级别由低到高为 private、默认、protected、public，private 保护级别最高。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1902,7 +1902,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "静态变量属于类，只在类加载时分配一次内存，所有对象共享同一份。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1918,7 +1918,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "带 static 修饰符的方法称为静态方法，又称类方法，可通过类名直接调用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1934,7 +1934,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "带 abstract 修饰符的类称为抽象类，抽象类不能被实例化。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1950,7 +1950,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "抽象方法没有方法体，必须定义在抽象类中；接口中的方法也默认是抽象的。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1966,7 +1966,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "带 final 修饰符的类称为最终类，最终类不能被继承。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1982,7 +1982,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "final 修饰的方法称为最终方法，子类不能重写（覆盖）该方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -1998,7 +1998,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "同一个包中类的名字不能相同，以免产生命名冲突。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2014,7 +2014,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "子类继承父类使用 extends 关键字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2030,7 +2030,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 类只支持单继承，一个类只能有一个直接父类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2046,7 +2046,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "子类不能继承父类的构造方法，只能通过 super 调用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2062,7 +2062,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "方法重写（override）又称为方法覆盖。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2078,7 +2078,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "重写方法时，访问控制权限只能从小范围放宽到大范围，不能更严格。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2094,7 +2094,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "构造方法不是普通方法，不能被重写。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2110,7 +2110,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "static 方法只能被隐藏，private 方法不被继承，final 方法不能被重写。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2126,7 +2126,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "super 关键字可用于访问父类成员，super() 用于调用直接父类的构造方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2142,7 +2142,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "子类构造方法中调用父类构造方法的 super() 必须写在第一行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2158,7 +2158,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "编译时多态是静态的，主要通过方法重载实现，编译时按参数列表确定调用哪个方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2174,7 +2174,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "运行时多态通过动态绑定实现，实际调用的方法由对象的实际类型决定。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2190,7 +2190,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "运行时多态的必要条件包括继承、重写和向上转型，多次循环不是必要条件。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2206,7 +2206,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "抽象类可以包含普通成员变量、成员方法和构造方法，并非只能有抽象方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2222,7 +2222,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "非抽象子类必须重写父类中所有的抽象方法（抽象子类除外）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2238,7 +2238,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "接口使用 interface 关键字声明。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2254,7 +2254,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "一个类可以同时实现多个接口。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2270,7 +2270,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "类实现接口时，需要在类声明中使用 implements 关键字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2286,7 +2286,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "实现接口的方法时，访问权限必须为 public，不能缩小接口方法的访问范围。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2302,7 +2302,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "接口由常量和抽象方法组成（Java 8 起还可包含默认方法和静态方法）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2318,7 +2318,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "内部类又称嵌套类，是定义在另一个类内部的类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2334,7 +2334,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "内部类有成员内部类、局部内部类、静态内部类和匿名内部类四种形式。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2350,7 +2350,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "局部内部类定义在方法或代码块内部，只在该方法内部有效。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2366,7 +2366,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "静态内部类属于外部类本身，创建其实例时不需要先创建外部类实例。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2382,7 +2382,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "匿名内部类没有类名，是通过父类或接口直接创建的，因此也没有构造方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2398,7 +2398,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "在不能修改原接口的情况下，可以定义新接口继承原接口并在新接口中扩展方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2414,7 +2414,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 标识符不能以数字开头，1name 不是合法标识符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2430,7 +2430,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "String 是引用类型（类），不属于 int、double、boolean 等八种基本数据类型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2446,7 +2446,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "按运算符优先级先算乘法 4*2=8，再算加法 3+8=11。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2462,7 +2462,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "强制转换为 int 时直接截断小数部分，3.9 变为 3。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2478,7 +2478,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "&& 是逻辑与运算符，两个操作数都为 true 时结果才为 true。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2494,7 +2494,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "if-else if-else 用于多分支判断（switch 也可实现多分支）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2510,7 +2510,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "i 从 0 递增到 4，共执行 5 次循环体。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2526,7 +2526,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "向 list 中添加了 a 和 b 两个元素，因此 size() 返回 2。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2542,7 +2542,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 语言最初由 Sun 公司于 1995 年推出。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2558,7 +2558,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "转义字符 \\n 表示换行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2574,7 +2574,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "10 除以 3 商 3 余 1，% 是取余运算符，结果是 1。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2590,7 +2590,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "++ 是自增运算符，使变量值增加 1。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2606,7 +2606,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "子类中调用父类被重写的方法时使用 super 关键字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2622,7 +2622,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "创建长度为 3 的字符串数组的正确写法是 String[] arr = new String[3];。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2638,7 +2638,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "String 不可变，StringBuilder 内容可修改，适合频繁拼接字符串。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2654,7 +2654,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "HashMap 使用 put() 方法添加或更新键值对。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2670,7 +2670,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Integer.valueOf() 是静态工厂方法，返回 Integer 对象（会缓存 -128 到 127）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2686,7 +2686,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Integer.MAX_VALUE 为 2 的 31 次方减 1，即 int 类型可取的最大值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2702,7 +2702,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Integer.SIZE 的值为 32，表示 int 型数据以二进制补码表示时的位数。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2718,7 +2718,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Math 类的成员都使用 static 修饰，可直接用 Math.方法名 调用，且其构造方法私有。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2734,7 +2734,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Random 类有无参构造方法 Random()，另有 Random(long seed)，不存在 double 或 String 参数的构造方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2750,7 +2750,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Random(long seed) 的种子参数 n 是 long 型数据。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2766,7 +2766,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Date(long time) 的 time 表示从格林尼治时间 1970 年 1 月 1 日 0 时 0 分 0 秒开始的毫秒数。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2782,7 +2782,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Date() 构造方法创建表示系统当前时间的 Date 对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2798,7 +2798,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "DateFormat 是抽象类，需要用 getDateInstance()、getDateTimeInstance() 等静态方法获取格式器。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2814,7 +2814,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "SimpleDateFormat 用 SimpleDateFormat(String pattern) 按指定格式字符串创建对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2830,7 +2830,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "一维数组的声明格式为 类型[] 数组名; 或 类型 数组名[];。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2846,7 +2846,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "数组的静态初始化必须在声明数组的同时用大括号为元素赋值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2862,7 +2862,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 数组下标从 0 开始，到 length-1 结束。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2878,7 +2878,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "数组的长度通过 length 属性获取（没有括号），不是方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2894,7 +2894,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "new int[3][2] 表示 3 行 2 列，共 6 个元素。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2910,7 +2910,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "逐级动态初始化先分配高维（行数），例如 int[][] a = new int[3][];，再为每行分配列。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2926,7 +2926,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "数组是引用类型，作为实参传递的是引用的副本，可通过形参修改数组元素。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2942,7 +2942,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "数组下标从 0 开始，最大下标为 a.length-1，越界会抛出数组越界异常。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2958,7 +2958,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "数组中的元素必须具有相同的数据类型，长度创建后固定，使用前必须初始化。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2974,7 +2974,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "String s = \"hello\"; 直接使用字符串常量赋值，属于直接赋值方式。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -2990,7 +2990,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "new String(c, 2, 3) 表示从下标 2 开始取 3 个字符，即 c、d、e，结果为 \"cde\"。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3006,7 +3006,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "String 类获取字符串长度的方法是 length()。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3022,7 +3022,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "\"hello world!\" 共 12 个字符（包括空格和感叹号）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3038,7 +3038,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "String 的 concat() 方法用于连接两个字符串并返回新字符串。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3054,7 +3054,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "equals() 比较两个字符串的内容是否相同；== 比较的是引用地址。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3070,7 +3070,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "charAt(index) 方法返回指定位置的 char 字符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3086,7 +3086,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "substring(2, 5) 截取下标 2 到 4 的字符（含头不含尾），即 \"lov\"。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3102,7 +3102,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "replaceAll() 按正则表达式替换所有匹配的子串；replace() 按字面量替换。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3118,7 +3118,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "trim() 方法去除字符串首尾的空白字符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3134,7 +3134,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "split() 方法根据给定的分隔符（正则）拆分字符串并返回字符串数组。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3150,7 +3150,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "toCharArray() 方法将字符串转换为一个字符数组。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3166,7 +3166,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "无参构造方法 StringBuffer() 创建的字符串对象初始容量为 16 个字符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3182,7 +3182,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "append(str) 方法将字符串 str 追加到当前 StringBuffer 对象末尾。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3198,7 +3198,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "String 类的 format() 是静态方法，用于按格式字符串生成新字符串。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3214,7 +3214,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "泛型类型参数不能是基本数据类型，必须使用 Integer、Double 等包装类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3230,7 +3230,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "定义泛型类的语法格式为 class 类名<T> { ... }。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3246,7 +3246,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "限制泛型可用类型使用上界通配，语法为 <T extends anyClass>。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3262,7 +3262,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "泛型方法的类型参数声明位于修饰符和返回值类型之间，如 public <T> T f()。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3278,7 +3278,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Java 类型通配符使用问号 ?，如 List<?> 表示未知类型的列表。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3294,7 +3294,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "定义泛型接口的语法格式为 interface 接口名<T>。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3310,7 +3310,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "集合长度可变且只能存储对象（基本类型需装箱）；数组长度固定，可存基本类型和对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3326,7 +3326,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Collection 接口包括 List 和 Set 两个子接口，Map 不属于 Collection。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3342,7 +3342,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "List 按元素的添加顺序设置索引（0、1、2…），是有序、可重复的集合。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3358,7 +3358,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "ArrayList 底层使用可变长度的数组来保存元素。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3374,7 +3374,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "LinkedList 基于链表实现，添加和删除元素非常方便。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3390,7 +3390,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "TreeSet 默认按元素的自然顺序（升序）排序。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3406,7 +3406,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Map 用于保存具有映射关系的数据，元素是键-值（key-value）对。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3422,7 +3422,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "HashMap 最多允许 1 条记录的 key 为 null，value 可以多个为 null。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3438,7 +3438,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "Error 表示程序运行时的严重错误（如系统内部错误或资源耗尽），一般不能动态处理。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3454,7 +3454,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "RuntimeException 及其子类属于运行时异常（非检查异常），其他多为检查异常。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3470,7 +3470,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "getMessage() 方法返回一个表示异常详细信息的字符串。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3486,7 +3486,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "finally 语句块无论是否捕获到异常都会执行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3502,7 +3502,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "throws 用于在方法声明处声明该方法可能抛出的异常。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3518,7 +3518,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "throw 用于在方法体内主动抛出一个异常对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3534,7 +3534,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "自定义异常类必须继承 Throwable 类（通常继承 Exception 或 RuntimeException）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3550,7 +3550,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "在 Eclipse 的“缺省 VM 参数”中输入 -ea 可以开启断言。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3566,7 +3566,7 @@
       ],
       "answer": "A",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "assert 语句检查布尔表达式，值为 false 时触发 AssertionError 异常。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3582,7 +3582,7 @@
       ],
       "answer": "B",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "字节流以字节（8 位）为单位读写数据。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3598,7 +3598,7 @@
       ],
       "answer": "C",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "字符流以字符为单位读写数据，主要面向文本文件。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3614,7 +3614,7 @@
       ],
       "answer": "D",
       "chapter": "单项选择题",
-      "explanation": "",
+      "explanation": "System.in 是标准输入流，默认设备是键盘。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3628,7 +3628,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Java 语言于 1995 年正式发布。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3642,7 +3642,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Java 的前身是 Sun 公司研发的 Oak 语言，最初命名为 Oak。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3656,7 +3656,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Java 是面向对象的程序设计语言，不是面向过程的。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3670,7 +3670,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Java 程序的基本组成单元是类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3684,7 +3684,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Java 源文件编译后生成 .class 字节码文件。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3698,7 +3698,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "字节码文件由 JVM 解释执行，实现“一次编译，到处运行”。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3712,7 +3712,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Eclipse 是开放源代码、基于 Java 的可扩展开发平台。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3726,7 +3726,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "编译 Java 源程序用 javac 命令，java 命令用于运行程序。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3740,7 +3740,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Java 标识符的首字符不能是数字，只能是字母、下划线或美元符号。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3754,7 +3754,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Java 标识符区分大小写。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3768,7 +3768,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "关键字具有特殊含义，不能作为用户自定义标识符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3782,7 +3782,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "在类体中定义的变量称为成员变量。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3796,7 +3796,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "局部变量没有默认值，使用前必须先赋初值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3810,7 +3810,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "final 变量即常量，在程序运行过程中其值不能改变。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3824,7 +3824,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "int 型数据占 4 个字节，即 32 位。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3838,7 +3838,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "不同类型数据混合运算时，结果与精度最高的数据类型一致。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3852,7 +3852,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "结构化程序设计的三种基本结构是顺序结构、选择结构和循环结构。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3866,7 +3866,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "if 语句中的条件表达式必须是布尔型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3880,7 +3880,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "switch 后面表达式的值可以是整型、字符型、枚举或字符串，不能是布尔型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3894,7 +3894,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "while 语句先判断条件表达式，条件为 true 时才执行循环体。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3908,7 +3908,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "do-while 语句先执行一次循环体，再判断条件，因此至少执行一次。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3922,7 +3922,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "break 语句用于终止整个循环；continue 才是结束本次循环。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3936,7 +3936,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "continue 语句只结束本次循环，继续下一次循环判断。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3950,7 +3950,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "return 语句后的代码不会被执行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3964,7 +3964,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "对象具有属性和行为两个特征。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3978,7 +3978,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "对象是类的一个实例，而不是类是对象的一个实例。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -3992,7 +3992,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "封装把属性和行为封装起来并隐藏实现细节，是 OOP 的核心思想。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4006,7 +4006,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "方法重载要求方法名相同而参数列表不同。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4020,7 +4020,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "构造方法没有返回值，也不能声明为 void。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4034,7 +4034,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "private 成员只能被该类自身的方法访问。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4048,7 +4048,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "静态变量属于类，只分配一次内存，被所有对象共享。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4062,7 +4062,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "abstract 修饰的抽象类不能被实例化。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4076,7 +4076,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Java 仅支持单继承，一个类只能有一个直接父类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4090,7 +4090,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "子类不能继承父类的构造方法，只能通过 super 调用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4104,7 +4104,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "重写方法时，访问控制权限只能从小范围放宽到大范围。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4118,7 +4118,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "super() 调用父类构造方法时必须位于子类构造方法体的第一行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4132,7 +4132,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "运行时多态的必要条件包括继承、重写和向上转型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4146,7 +4146,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "按教材表述，抽象方法没有方法体，定义在抽象类中；接口中的方法也默认是抽象的。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4160,7 +4160,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "一个类可以同时实现多个接口。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4174,7 +4174,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "匿名内部类没有类名，也没有构造方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4188,7 +4188,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "switch 语句中 default 子句的位置不是固定的，可以写在任意 case 之间或最后。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4202,7 +4202,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "一个类中可以定义多个成员方法，也可以重载同名方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4216,7 +4216,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "构造方法的方法名必须与所在类的类名完全相同。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4230,7 +4230,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "数组一旦创建，其长度就固定不变。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4244,7 +4244,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "HashMap 中的键不允许重复，重复 put 同一个键会覆盖旧值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4258,7 +4258,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "3.14 默认是 double 型，赋给 float 需要写成 3.14f 或进行强制类型转换。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4272,7 +4272,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "二维数组 int[3][4] 有 3 行 4 列，共 3×4=12 个元素。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4286,7 +4286,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "String 对象不可变，对字符串的修改会生成新的 String 对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4300,7 +4300,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Integer.valueOf() 是静态方法，可以返回 Integer 对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4314,7 +4314,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Integer.MAX_VALUE 表示 int 类型可取的最大值，最小值是 MIN_VALUE。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4328,7 +4328,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Math 类的所有成员都使用 static 修饰，可以直接用类名调用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4342,7 +4342,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Random(long seed) 的种子参数 n 是 long 型数据，不是 int 型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4356,7 +4356,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Date(long time) 的 time 表示从 1970-01-01 00:00:00 GMT 开始的毫秒数，不是秒数。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4370,7 +4370,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "声明数组只是创建数组引用，还需要 new 或初始化才为元素分配内存。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4384,7 +4384,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "数组的 length 属性返回 int 类型的元素个数。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4398,7 +4398,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "数组实参传递的是引用副本：方法内修改数组元素会影响原数组；若给形参重新赋值则不影响原引用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4412,7 +4412,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "直接赋值的字符串常量存放在字符串常量池中，相同内容共享同一个对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4426,7 +4426,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "String 获取字符串长度使用 length() 方法，没有 length 属性。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4440,7 +4440,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "trim() 只去除字符串首尾的空白字符，不会去除中间的空格。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4454,7 +4454,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "substring(start) 从 start 位置开始截取到字符串末尾。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4468,7 +4468,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "泛型类型参数不能是基本数据类型，需使用对应的包装类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4482,7 +4482,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "泛型不具有继承关系，List<String> 不是 List<Object> 的子类型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4496,7 +4496,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "集合只能存储对象，基本数据类型需要装箱后才能存入。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4510,7 +4510,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "List 是有序、可重复的集合，允许包含 null 元素。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4524,7 +4524,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "RuntimeException 及其子类属于非检查异常，程序可以选择捕获或不处理。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4538,7 +4538,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "finally 语句块无论是否捕获到异常都会执行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4552,7 +4552,7 @@
       ],
       "answer": "B",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "assert 检查布尔表达式，值为 true 时什么都不做，值为 false 时才抛出 AssertionError。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4566,7 +4566,7 @@
       ],
       "answer": "A",
       "chapter": "判断题",
-      "explanation": "",
+      "explanation": "Eclipse 缺省情况下断言是关闭的，需在 VM 参数中加 -ea 开启。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4577,7 +4577,7 @@
       "options": [],
       "answer": "1995",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 语言于 1995 年正式发布。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4588,7 +4588,7 @@
       "options": [],
       "answer": "OAK（Oak）",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 语言的前身是 Sun 公司研制的 OAK（Oak）语言。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4599,7 +4599,7 @@
       "options": [],
       "answer": "1995",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "1995 年 5 月，Sun 公司正式向外界发布 Java 语言。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4610,7 +4610,7 @@
       "options": [],
       "answer": "JDK 1.0",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "1996 年 1 月，Sun 公司发布了第一个开发工具包 JDK 1.0。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4621,7 +4621,7 @@
       "options": [],
       "answer": "Java ME",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 的三个版本分别是 Java SE、Java EE 和 Java ME。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4632,7 +4632,7 @@
       "options": [],
       "answer": "标准版",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java SE 中 SE 是 Standard Edition，中文为标准版。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4643,7 +4643,7 @@
       "options": [],
       "answer": "企业版",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java EE 中 EE 是 Enterprise Edition，中文为企业版。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4654,7 +4654,7 @@
       "options": [],
       "answer": "微型版",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java ME 中 ME 是 Micro Edition，中文为微型版。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4665,7 +4665,7 @@
       "options": [],
       "answer": "类",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 程序的基本组成单元是类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4676,7 +4676,7 @@
       "options": [],
       "answer": ".java",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 源文件的扩展名是 .java。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4687,7 +4687,7 @@
       "options": [],
       "answer": "字节码",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 源文件经编译后生成的文件称为字节码文件，扩展名为 .class。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4698,7 +4698,7 @@
       "options": [],
       "answer": "Java虚拟机",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "字节码文件是二进制代码，只能在 Java 虚拟机中运行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4709,7 +4709,7 @@
       "options": [],
       "answer": "文档注释",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 提供三种注释：单行注释、多行注释和文档注释。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4720,7 +4720,7 @@
       "options": [],
       "answer": "/*",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "多行注释以 /* 开始，以 */ 结束。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4731,7 +4731,7 @@
       "options": [],
       "answer": "4",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 代码块建议使用 4 个空格进行缩进。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4742,7 +4742,7 @@
       "options": [],
       "answer": "120",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 每行代码长度最好不要超过 120 个字符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4753,7 +4753,7 @@
       "options": [],
       "answer": "编译程序",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 开发流程为需求分析、算法设计、编写程序、编译程序、运行程序和编写程序文档。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4764,7 +4764,7 @@
       "options": [],
       "answer": "javac",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "使用 JDK 编译 Java 源文件的命令是 javac。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4775,7 +4775,7 @@
       "options": [],
       "answer": "java",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "使用 JDK 运行 Java 程序的命令是 java。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4786,7 +4786,7 @@
       "options": [],
       "answer": "Eclipse",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Eclipse 是开放源代码、基于 Java 的可扩展开发平台，设计思想是“一切皆为插件”。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4797,7 +4797,7 @@
       "options": [],
       "answer": "美元符号（$）",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 标识符由字母、数字、下划线（_）和美元符号（$）组成。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4808,7 +4808,7 @@
       "options": [],
       "answer": "美元符号",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 标识符的首字符必须是字母、下划线或美元符号。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4819,7 +4819,7 @@
       "options": [],
       "answer": "大小写",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 标识符中的字母区分大小写。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4830,7 +4830,7 @@
       "options": [],
       "answer": "大写",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "常量通常以大写英文单词命名。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4841,7 +4841,7 @@
       "options": [],
       "answer": "大写",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "类标识符通常以大写英文字母开始。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4852,7 +4852,7 @@
       "options": [],
       "answer": "关键字",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 的关键字和保留字不能作为用户自定义标识符使用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4863,7 +4863,7 @@
       "options": [],
       "answer": "成员变量",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "在类体中定义的变量称为成员变量。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4874,7 +4874,7 @@
       "options": [],
       "answer": "局部变量",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "在类的方法内部定义的变量称为局部变量。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4885,7 +4885,7 @@
       "options": [],
       "answer": "赋值",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "局部变量在声明时可以不赋初值，但使用前必须对其赋值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4896,7 +4896,7 @@
       "options": [],
       "answer": "成员变量",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "当局部变量与成员变量名称相同时，成员变量将被隐藏。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4907,7 +4907,7 @@
       "options": [],
       "answer": "final",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "常量在程序运行过程中其值不能改变，通常也称为 final 变量。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4918,7 +4918,7 @@
       "options": [],
       "answer": "final",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "声明常量不仅要指定数据类型，还需要通过 final 关键字进行限定。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4929,7 +4929,7 @@
       "options": [],
       "answer": "8",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "byte 型数据在内存中占 8 位。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4940,7 +4940,7 @@
       "options": [],
       "answer": "32",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "int 型数据在内存中占 32 位。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4951,7 +4951,7 @@
       "options": [],
       "answer": "64",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "long 型数据在内存中占 64 位。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4962,7 +4962,7 @@
       "options": [],
       "answer": "float",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "单精度浮点型使用关键字 float 表示。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4973,7 +4973,7 @@
       "options": [],
       "answer": "boolean",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "布尔型数据使用关键字 boolean 表示，只有 true 和 false 两个值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4984,7 +4984,7 @@
       "options": [],
       "answer": "char",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "字符型数据使用关键字 char 表示，用于表示单个字符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -4995,7 +4995,7 @@
       "options": [],
       "answer": "自动",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "当数据从低级类型向高级类型转换时，系统自动执行，称为自动数据类型转换。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5006,7 +5006,7 @@
       "options": [],
       "answer": "强制",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "当把高优先级类型的数据赋值给低优先级变量时，必须进行强制数据类型转换。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5017,7 +5017,7 @@
       "options": [],
       "answer": "选择结构",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "结构化程序设计的三种基本结构是顺序结构、选择结构和循环结构。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5028,7 +5028,7 @@
       "options": [],
       "answer": "顺序",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "按照程序代码先后顺序自上而下执行的结构是顺序结构。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5039,7 +5039,7 @@
       "options": [],
       "answer": "选择",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "根据判断条件是否满足来决定执行哪条分支的结构是选择结构。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5050,7 +5050,7 @@
       "options": [],
       "answer": "当型",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "循环结构有直到型循环和当型循环两种形式。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5061,7 +5061,7 @@
       "options": [],
       "answer": "布尔",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "if 语句中表达式的值必须是布尔型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5072,7 +5072,7 @@
       "options": [],
       "answer": "大括号\"{}\"",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "简单的 if 语句中若语句块只有一条语句，可以省略大括号 \"{}\"。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5083,7 +5083,7 @@
       "options": [],
       "answer": "字符串",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "switch 后面表达式的值必须是整型、字符型或字符串类型（Java 7 起支持 String）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5094,7 +5094,7 @@
       "options": [],
       "answer": "default",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "switch 语句中若没有找到与表达式匹配的常量表达式，则执行 default 后的语句。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5105,7 +5105,7 @@
       "options": [],
       "answer": "表达式",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "while 语句的语法格式为 while(表达式){语句块}。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5116,7 +5116,7 @@
       "options": [],
       "answer": "结束",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "使用 while 语句时，在循环体中应有使循环趋向于结束的语句。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5127,7 +5127,7 @@
       "options": [],
       "answer": "表达式",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "do-while 语句的语法格式为 do{语句块}while(表达式);。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5138,7 +5138,7 @@
       "options": [],
       "answer": "一",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "do-while 语句首先执行循环体一次，然后判断表达式的值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5149,7 +5149,7 @@
       "options": [],
       "answer": "表达式3",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "for 语句的语法格式为 for(表达式1;表达式2;表达式3){语句块}。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5160,7 +5160,7 @@
       "options": [],
       "answer": "一",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "for 语句中表达式1实现循环变量的初始化，只在循环开始前执行一次。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5171,7 +5171,7 @@
       "options": [],
       "answer": "判断",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "for 语句中表达式2是循环是否继续的判断依据。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5182,7 +5182,7 @@
       "options": [],
       "answer": "嵌套",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "循环体内包含另一个完整的循环结构，称为循环的嵌套。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5193,7 +5193,7 @@
       "options": [],
       "answer": "交叉",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "循环嵌套时各循环必须完整包含，相互之间不允许有交叉现象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5204,7 +5204,7 @@
       "options": [],
       "answer": "break",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "可以使用 break 语句跳出 switch 结构或跳出循环体。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5215,7 +5215,7 @@
       "options": [],
       "answer": "continue",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "continue 语句的作用是结束本次循环，进入下一次循环。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5226,7 +5226,7 @@
       "options": [],
       "answer": "return",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "return 语句用在方法中，作用是终止当前方法并返回到调用处。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5237,7 +5237,7 @@
       "options": [],
       "answer": "属性、行为",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "对象具有属性、行为两个特征。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5248,7 +5248,7 @@
       "options": [],
       "answer": "类",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "类是对具有共同特征的对象的概括、归纳和抽象表达。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5259,7 +5259,7 @@
       "options": [],
       "answer": "一个实例",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "类和对象的关系是：对象是类的一个实例。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5270,7 +5270,7 @@
       "options": [],
       "answer": "多态",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "面向对象程序设计的三个基本特征是封装、继承和多态。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5281,7 +5281,7 @@
       "options": [],
       "answer": "超类",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "继承中被继承的类称为超类或父类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5292,7 +5292,7 @@
       "options": [],
       "answer": "多种实现方法",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "多态性可以用“一个对外接口，多种实现方法”来表示。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5303,7 +5303,7 @@
       "options": [],
       "answer": "类声明",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "一个类的定义一般包括类声明和类体两部分。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5314,7 +5314,7 @@
       "options": [],
       "answer": "void",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "定义成员方法时，如果不需要返回值，则使用 void 关键字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5325,7 +5325,7 @@
       "options": [],
       "answer": "参数",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 中方法重载是指一个类中可以定义名字相同但参数不同的多个方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5336,7 +5336,7 @@
       "options": [],
       "answer": "this",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "在方法中使用 this 关键字，可以访问当前类的成员变量和成员方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5347,7 +5347,7 @@
       "options": [],
       "answer": "没有",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "构造方法的特点之一是没有返回值，也不能写 void。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5358,7 +5358,7 @@
       "options": [],
       "answer": "自动",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "构造方法在创建对象时由系统自动调用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5369,7 +5369,7 @@
       "options": [],
       "answer": "static、abstract、final",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "构造方法能被访问控制修饰符修饰，但不能被 static、abstract、final 等关键字修饰。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5380,7 +5380,7 @@
       "options": [],
       "answer": "声明对象、实例化对象",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "创建对象一般包括声明对象和实例化对象两个步骤。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5391,7 +5391,7 @@
       "options": [],
       "answer": "new",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "实例化对象时需要使用 new 关键字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5402,7 +5402,7 @@
       "options": [],
       "answer": "点\".\"",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "创建对象后，可以通过点 \".\" 符号来调用对象的成员变量和成员方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5413,7 +5413,7 @@
       "options": [],
       "answer": "private",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "被 private 修饰的类成员只能被该类自身的方法访问和修改，具有最高的保护级别。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5424,7 +5424,7 @@
       "options": [],
       "answer": "同一个包",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "如果一个类没有访问控制符，则具有默认访问权限，只能被同一个包中的类访问和引用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5435,7 +5435,7 @@
       "options": [],
       "answer": "一",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "静态变量属于类的所有对象共享，不管创建多少个对象都只分配一次内存。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5446,7 +5446,7 @@
       "options": [],
       "answer": "实例化",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "带有 abstract 修饰符的类称为抽象类，它不能被实例化。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5457,7 +5457,7 @@
       "options": [],
       "answer": "封装",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "封装是面向对象程序设计的核心思想，它把属性和行为封装起来并隐藏实现细节。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5468,7 +5468,7 @@
       "options": [],
       "answer": "extends",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "子类对父类的继承是在类的声明中使用 extends 关键字实现的。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5479,7 +5479,7 @@
       "options": [],
       "answer": "单",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 仅支持单继承，一个类只能有一个父类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5490,7 +5490,7 @@
       "options": [],
       "answer": "不能",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "子类不能继承父类的构造方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5501,7 +5501,7 @@
       "options": [],
       "answer": "覆盖",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "方法重写又称方法覆盖。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5512,7 +5512,7 @@
       "options": [],
       "answer": "小、大",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "重写方法时，方法的访问控制权限只能从小范围修改到大范围。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5523,7 +5523,7 @@
       "options": [],
       "answer": "super",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "要调用父类的构造方法必须使用 super 关键字，且必须放在子类构造方法体的第一行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5534,7 +5534,7 @@
       "options": [],
       "answer": "重载",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "编译时多态是静态的，主要是指方法的重载。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5545,7 +5545,7 @@
       "options": [],
       "answer": "向上转型",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "实现运行时多态的必要条件是继承、重写和向上转型。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5556,7 +5556,7 @@
       "options": [],
       "answer": "成员方法",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "抽象类中可以包含普通的成员变量和成员方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5567,7 +5567,7 @@
       "options": [],
       "answer": "没有方法体",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "抽象方法是指没有方法体的方法，且只能出现在抽象类中（接口中的方法也默认抽象）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5578,7 +5578,7 @@
       "options": [],
       "answer": "interface",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "接口通常以 interface 关键字来声明。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5589,7 +5589,7 @@
       "options": [],
       "answer": "多",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "在 Java 中，一个类可以同时实现多个接口。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5600,7 +5600,7 @@
       "options": [],
       "answer": "implements",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "定义一个类来实现一个接口，在类的声明中必须使用 implements 关键字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5611,7 +5611,7 @@
       "options": [],
       "answer": "public",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "实现接口的类在重写接口中的方法时，必须使用 public 修饰符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5622,7 +5622,7 @@
       "options": [],
       "answer": "类内部",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "内部类也称嵌套类，是在类内部定义的类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5633,7 +5633,7 @@
       "options": [],
       "answer": "局部内部类",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "内部类有成员内部类、局部内部类、静态内部类和匿名内部类四种形式。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5644,7 +5644,7 @@
       "options": [],
       "answer": "方法内部",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "局部内部类是在方法内部定义的，其有效范围只在方法内部有效。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5655,7 +5655,7 @@
       "options": [],
       "answer": "不需要",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "创建静态内部类的实例时不需要创建外部类的实例。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5666,7 +5666,7 @@
       "options": [],
       "answer": "匿名",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "匿名内部类没有类名，也没有构造方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5677,7 +5677,7 @@
       "options": [],
       "answer": "class",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 程序的基本组成单位是类，声明一个类要用到 class 关键字。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5688,7 +5688,7 @@
       "options": [],
       "answer": "main()（main）",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 应用程序的入口方法是 main()，其返回类型为 void。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5699,7 +5699,7 @@
       "options": [],
       "answer": "double",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 的八种基本数据类型中，表示双精度浮点型的是 double。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5710,7 +5710,7 @@
       "options": [],
       "answer": "System.in",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "语句 Scanner sc = new Scanner(System.in); 可以创建一个从键盘读取数据的 Scanner 对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5721,7 +5721,7 @@
       "options": [],
       "answer": "false",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "boolean 类型的变量只有 true 和 false 两个取值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5732,7 +5732,7 @@
       "options": [],
       "answer": "%（百分号／取模运算符）",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "算术运算符中，用于求两个数相除所得余数的是 %（百分号／取模运算符）。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5743,7 +5743,7 @@
       "options": [],
       "answer": "单行",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 中以 // 开头、只对本行起作用的注释称为单行注释。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5754,7 +5754,7 @@
       "options": [],
       "answer": "abstract",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "在 Java 中，用来修饰抽象类（不能被实例化、只能作为父类）的关键字是 abstract。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5765,7 +5765,7 @@
       "options": [],
       "answer": "List",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 集合框架中，ArrayList 与 LinkedList 都属于 List 接口的实现类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5776,7 +5776,7 @@
       "options": [],
       "answer": "FileReader",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "读取文本文件内容时，常用的字符输入流类是 FileReader。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5787,7 +5787,7 @@
       "options": [],
       "answer": "valueOf()",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Integer 类中使用静态方法 valueOf() 可以创建对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5798,7 +5798,7 @@
       "options": [],
       "answer": "MAX_VALUE",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Integer 类提供的常量中，MAX_VALUE 表示 int 类型数据可取的最大值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5809,7 +5809,7 @@
       "options": [],
       "answer": "static",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Math 类的所有成员都使用 static 关键字修饰，可以直接用类名调用。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5820,7 +5820,7 @@
       "options": [],
       "answer": "Random",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 提供了 Random 类获取随机数，它可以通过实例化一个对象创建随机数生成器。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5831,7 +5831,7 @@
       "options": [],
       "answer": "种子",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Random 类的构造方法 Random(n) 中，参数 n 表示种子，是一个 long 型数据。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5842,7 +5842,7 @@
       "options": [],
       "answer": "毫秒",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Date 类的构造方法 Date(long time) 中，time 表示从格林尼治时间开始的毫秒数。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5853,7 +5853,7 @@
       "options": [],
       "answer": "抽象",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "由于 DateFormat 类是抽象类，所以需要使用该类中以 get 开始的静态方法获取日期和时间格式器。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5864,7 +5864,7 @@
       "options": [],
       "answer": "静态",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "一维数组的静态初始化必须在声明数组的同时为数组元素赋值。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5875,7 +5875,7 @@
       "options": [],
       "answer": "动态",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "一维数组的动态初始化是指利用 new 运算符为数组分配内存空间。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5886,7 +5886,7 @@
       "options": [],
       "answer": "减1（即-1）",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "在 Java 中，所有数组下标都是从 0 开始到“数组长度减 1（即 -1）”结束。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5897,7 +5897,7 @@
       "options": [],
       "answer": "length",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "访问数组元素时，可以使用数组自带的 length 属性获取数组长度。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5908,7 +5908,7 @@
       "options": [],
       "answer": "列",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "二维数组的元素通过“数组名[行下标][列下标]”的方式访问。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5919,7 +5919,7 @@
       "options": [],
       "answer": "length",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "String 类中使用 length() 方法获取字符串的长度。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5930,7 +5930,7 @@
       "options": [],
       "answer": "equals",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "比较两个字符串的内容是否相同，可以使用 equals() 方法。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5941,7 +5941,7 @@
       "options": [],
       "answer": "indexOf",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "返回字符（串）在字符串中首次出现索引位置的方法是 indexOf()。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5952,7 +5952,7 @@
       "options": [],
       "answer": "toUpperCase",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "将字符串中的所有字符转换成大写的方法是 toUpperCase()。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5963,7 +5963,7 @@
       "options": [],
       "answer": "trim",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "去除字符串首尾空格的方法是 trim()。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5974,7 +5974,7 @@
       "options": [],
       "answer": "toCharArray",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "将字符串转换为一个字符数组的方法是 toCharArray()。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5985,7 +5985,7 @@
       "options": [],
       "answer": "16",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "StringBuffer 类的无参构造方法构造的字符串对象初始容量是 16 个字符。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -5996,7 +5996,7 @@
       "options": [],
       "answer": "append",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "StringBuffer 类中，将字符串 str 追加到当前字符串末尾的方法是 append(str)。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6007,7 +6007,7 @@
       "options": [],
       "answer": "包装",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "泛型不能是基本数据类型，须使用其对应的包装类。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6018,7 +6018,7 @@
       "options": [],
       "answer": "extends",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "限制泛型可用类型的语法格式为 class 类名<T extends anyClass>。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6029,7 +6029,7 @@
       "options": [],
       "answer": "Set",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Java 中的集合分为 Collection 和 Map，而 Collection 又包括 List 和 Set。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6040,7 +6040,7 @@
       "options": [],
       "answer": "键-值",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "Map 是一种键-值（key-value）对集合，用于保存具有映射关系的数据。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6051,7 +6051,7 @@
       "options": [],
       "answer": "可变",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "集合的长度是可变的，只能存储对象。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6062,7 +6062,7 @@
       "options": [],
       "answer": "printStackTrace",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "异常类中，printStackTrace() 方法将异常和它的跟踪情况打印到标准错误流。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6073,7 +6073,7 @@
       "options": [],
       "answer": "finally",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "不论是否捕获到异常，finally 语句中的代码块都会执行。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6084,7 +6084,7 @@
       "options": [],
       "answer": "throws",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "声明方法可能抛出的异常，使用 throws 语句。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6095,7 +6095,7 @@
       "options": [],
       "answer": "键盘",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "System.in 是标准输入流，其默认设备是键盘。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     },
@@ -6106,7 +6106,7 @@
       "options": [],
       "answer": "InputStream",
       "chapter": "填空题",
-      "explanation": "",
+      "explanation": "字节输入流的父类是 InputStream。",
       "source": "《Java 程序设计教程》综合练习题库",
       "tags": []
     }

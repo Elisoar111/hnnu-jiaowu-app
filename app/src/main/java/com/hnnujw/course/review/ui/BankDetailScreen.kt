@@ -246,20 +246,6 @@ fun BankDetailScreen(
     val isExam = mode.needsDuration
     val examTypeCount = examQuotas.size
     val canStart = selectedCount > 0 && (!isExam || effectiveExamCount > 0)
-    val selectedQids = selectedGroupQuestionIds(questionGroups, validGroupKeys)
-    val currentResume = resume?.takeIf { snapshot ->
-        val saved = snapshot.launch
-        val sameRange = saved.chapters.toSet() == scopeChapters.toSet() &&
-            saved.questionIds.toSet() == selectedQids.toSet()
-        val sameMode = if (isExam) {
-            saved.isTimedExam &&
-                saved.durationSeconds == params.durationSeconds &&
-                saved.examQuotas == examQuotas
-        } else {
-            !saved.isTimedExam && saved.mode == params.mode
-        }
-        sameRange && sameMode
-    }
     val emptyHint = when {
                 selectedCount <= 0 -> "题库里没有可练的题。"
         isExam && effectiveExamCount <= 0 -> "至少为一个题型设置抽题数量。"
@@ -316,8 +302,6 @@ fun BankDetailScreen(
                     },
                     canStart = canStart,
                     emptyHint = emptyHint,
-                    resumeText = currentResume?.let { "继续第 ${it.index + 1} 题" },
-                    onResume = onResumePractice,
                     onStart = {
                         launch(
                             mode = params.mode,
@@ -351,8 +335,28 @@ fun BankDetailScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // 只要存档属于本题库就显示，用户不必把筛选条件调回上次的状态才能继续。
+            if (resume != null) {
+                Card(onClick = onResumePractice, entranceGroup = 0) {
+                    Text(
+                        text = "继续上次练习",
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${resume.launch.title()} · 上次停在 ${resume.index + 1} 题",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
             // —— ① 概况
-            Card(entranceGroup = 0) {
+            Card(entranceGroup = 1) {
                 // 题库名**不再写在卡里**：顶栏大标题已经写着同一个名字，
                 // 同一屏重复两遍只是把第一张卡撑高一行。概况卡只留三个数。
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -376,7 +380,7 @@ fun BankDetailScreen(
             }
 
             // —— ② 章节练习（垂直列表 + 折叠 + 多选）
-            Card(entranceGroup = 1) {
+            Card(entranceGroup = 2) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -487,7 +491,7 @@ fun BankDetailScreen(
             }
 
             // —— ③ 练习模式（滚轮选择 + 考试时长 + 开始练习）
-            Card(entranceGroup = 2) {
+            Card(entranceGroup = 3) {
                 SectionHeader("练习模式")
                 Spacer(Modifier.height(10.dp))
 
@@ -549,7 +553,7 @@ fun BankDetailScreen(
             // 上一版是两颗等分胶囊 + 一段说明，占了近半屏却只放了两个跳转。改成设置页
             // 式的两行列表：左标题、右计数 + 箭头。同样两个入口，高度少一半，读起来也
             // 更像"能进去的页面"，而不是"两个按钮"。
-            Card(entranceGroup = 3) {
+            Card(entranceGroup = 4) {
                 SectionHeader("查看")
                 Spacer(Modifier.height(4.dp))
                 EntryRow(
@@ -978,8 +982,7 @@ private fun EntryRow(
  * 底部固定操作栏：一行"我选了什么"的摘要 + 一颗全宽主按钮。
  *
  * 摘要里**不重复题数** —— 题数只出现在按钮上，同一个数字写两遍是这个模块反复
- * 出现过的毛病。有未完成存档时，右侧补一个「继续第 N 题」的轻量入口，替代上一版
- * 那一整张"继续上次练习"卡片：它本质上是同一个动作的另一个起点，不该占一张卡。
+ * 出现过的毛病。继续入口在页面顶部单独展示，不再受当前筛选条件影响。
  */
 @Composable
 private fun BankDetailBottomBar(
@@ -987,8 +990,6 @@ private fun BankDetailBottomBar(
     startText: String,
     canStart: Boolean,
     emptyHint: String?,
-    resumeText: String?,
-    onResume: () -> Unit,
     onStart: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1005,41 +1006,14 @@ private fun BankDetailBottomBar(
                 .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = summary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (resumeText != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onResume)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = resumeText,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = scheme.primary
-                        )
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = scheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-            }
+            Text(
+                text = summary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(8.dp))
             ConfirmButton(
                 text = startText,

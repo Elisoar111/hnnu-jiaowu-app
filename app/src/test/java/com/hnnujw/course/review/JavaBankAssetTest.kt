@@ -52,6 +52,23 @@ class JavaBankAssetTest {
     }
 
     @Test
+    fun `每道题都有解析`() {
+        val qs = parseJsonBank(loadAsset(spec().assetPath)).questions
+        qs.forEach { q ->
+            assertTrue("解析为空：${q.id}", q.explanation.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `第92题答案修正为A`() {
+        val qs = parseJsonBank(loadAsset(spec().assetPath)).questions
+        val q = qs.first { it.id == "92" }
+        assertEquals("A", q.answer)
+        assertEquals("return  表达式;", q.options.first())
+        assertTrue(q.explanation.contains("return"))
+    }
+
+    @Test
     fun `填空题型归一化与校验`() {
         assertEquals(ReviewQuestion.TYPE_FILL, normalizeType("fill"))
         assertEquals(ReviewQuestion.TYPE_FILL, normalizeType("填空题"))

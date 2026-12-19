@@ -99,3 +99,9 @@
 - 选择其中一个题型 = 选择那一类题型：`activeChapter = name; selectedGroupKeys = emptySet()` → 右侧切到该题型的 5/2/3 个分组；底部「顺序练习 · 单项选择题 / 开始练习（226 题）」。
 - MuMu 实测：展开初始右栏 3 个题型；点「单项选择题」→ 5 组、开始练习 226 题。
 - 截图：docs/design/2026-12-16-chapter-practice-groups-merged-types.png
+
+## 答案复核与解析（2026-12-19）
+
+- 逐题复核 434 道题的答案（单选 226、判断 68、填空 140），并按题补写 `explanation`，现在 434 题解析均非空。
+- 修正第 92 题：源 docx 答案键标为 D，但 `return` 语句的正确语法是 A（`return 表达式;`）；题库 JSON 已改为 `answer: "A"`。
+- 对旧版本已导入 Java 题库的安装，新增一次性原地内容补丁（`BundledBanks.syncImportedContent` → `ReviewDatabase.patchImportedQuestionContent`）：只补齐空解析，并在原答案与原题干都匹配时订正第 92 题；不删除题目，不覆盖用户自己写的解析，不动 records / wrong_book / favorites。

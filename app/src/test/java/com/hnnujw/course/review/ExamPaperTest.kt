@@ -81,6 +81,36 @@ class ExamPaperTest {
     }
 
     @Test
+    fun `随机抽题不会按题号连续成块`() {
+        val pool = (1..120).map { question("单项选择题", it.toString()) }
+        val quotas = listOf(ExamQuota("单项选择题", 10))
+
+        for (seed in 1L..20L) {
+            val selected = buildExamPaper(pool, quotas, seed).map { it.id.toInt() }.sorted()
+            var run = 1
+            var longestRun = 1
+            for (index in 1 until selected.size) {
+                run = if (selected[index] == selected[index - 1] + 1) run + 1 else 1
+                longestRun = maxOf(longestRun, run)
+            }
+            assertEquals("seed=$seed 出现连续题号：$selected", 1, longestRun)
+        }
+    }
+
+    @Test
+    fun `整卷顺序会混合不同题型`() {
+        val pool = (1..20).map { question("单项选择题", "s$it") } +
+            (1..20).map { question("填空题", "f$it", ReviewQuestion.TYPE_FILL) }
+        val paper = buildExamPaper(
+            pool = pool,
+            quotas = listOf(ExamQuota("单项选择题", 10), ExamQuota("填空题", 10)),
+            seed = 42L
+        )
+
+        assertTrue(paper.map { it.chapter }.zipWithNext().any { (left, right) -> left != right })
+    }
+
+    @Test
     fun `没有题型配额时兼容单一题数上限`() {
         val pool = (1..12).map { question("第一章", it.toString()) }
         val paper = buildExamPaper(pool, emptyList(), seed = 7L, fallbackLimit = 5)
