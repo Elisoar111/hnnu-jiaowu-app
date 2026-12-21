@@ -2,10 +2,18 @@ package com.hnnujw.course.ui.route
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.hnnujw.course.ui.system.rememberPageData
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.hnnujw.course.academic.*
 import com.hnnujw.course.manager.GradesCacheManager
@@ -15,8 +23,12 @@ import com.hnnujw.course.ui.screen.ExamItemUi
 import com.hnnujw.course.ui.screen.GradeItemUi
 import com.hnnujw.course.ui.screen.GradesScreen
 import com.hnnujw.course.ui.system.GlassToaster
+import com.hnnujw.course.ui.system.SystemDialog
+import com.hnnujw.course.ui.system.SystemPrimaryButton
+import com.hnnujw.course.ui.system.SystemSecondaryButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -26,6 +38,7 @@ import java.util.Locale
 @Composable
 fun AcademicGradesRoute(school: SchoolConfig) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val account = UserManager.getInstance().currentAccountStorageKey
     val sessions = UserManager.getInstance().sessionState
     val session by sessions.state.collectAsState()
@@ -51,6 +64,9 @@ fun AcademicGradesRoute(school: SchoolConfig) {
     var examLoading by remember(account) { mutableStateOf(false) }
     var examError by remember(account) { mutableStateOf("") }
     var examRevision by remember(account) { mutableIntStateOf(0) }
+    var showExportDialog by remember(account) { mutableStateOf(false) }
+    var gradesToExport by remember(account) { mutableStateOf<List<GradeItemUi>>(emptyList()) }
+    var exportingPdf by remember(account) { mutableStateOf(false) }
     val semesters = remember(report) { AcademicStudyBridge.semesters(report.grades).ifEmpty { listOf(AcademicStudyReader.calendarTerm().id) } }
     val semesterGrades = remember(report, semester) { report.grades.filter { it.term == semester }.map(AcademicStudyBridge::grade) }
     val overallGrades = remember(report) { report.grades.map(AcademicStudyBridge::grade) }
@@ -164,7 +180,101 @@ fun AcademicGradesRoute(school: SchoolConfig) {
                 revision++
             } },
         semesterError = error, overallError = error, examError = examError,
-        onExportGrades = { exportAcademicGrades(context, it) })
+        onExportGrades = {
+            gradesToExport = it
+            showExportDialog = true
+        })
+
+    if (showExportDialog) {
+        SystemDialog(
+            onDismissRequest = { showExportDialog = false },
+            title = {
+                Text(
+                    text = "导出成绩",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "学生成绩总表由教务系统官方生成，包含全部已出成绩的课程。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SystemPrimaryButton(
+                    text = "学生成绩总表 PDF（教务官方）",
+                    enabled = !exportingPdf,
+                    onClick = {
+                        if (!exportingPdf) {
+                            showExportDialog = false
+                            exportingPdf = true
+                            GlassToaster.show("正在生成成绩总表 PDF…")
+                            val expected = expectedSession
+                            scope.launch {
+                                try {
+                                    val bytes = withContext(Dispatchers.IO) {
+                                        GradeTranscriptClient.fetchPdf(
+                                            AcademicGatewayFactory.transportFor(school, account),
+                                            school
+                                        )
+                                    }
+                                    if (!sessions.isCurrent(expected)) return@launch
+                                    val file = withContext(Dispatchers.IO) {
+                                        val cacheRoot = context.externalCacheDir ?: context.cacheDir
+                                        val directory = File(cacheRoot, "exports").apply { mkdirs() }
+                                        val target = File(
+                                            directory,
+                                            "学生成绩总表_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())}.pdf"
+                                        )
+                                        target.writeBytes(bytes)
+                                        target
+                                    }
+                                    val uri = FileProvider.getUriForFile(
+                                        context, "${context.packageName}.fileprovider", file
+                                    )
+                                    context.startActivity(Intent.createChooser(
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "application/pdf"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        },
+                                        "学生成绩总表"
+                                    ))
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    if (sessions.isCurrent(expected)) {
+                                        if ((e as? AcademicException)?.status == AcademicStatus.SESSION_EXPIRED)
+                                            com.hnnujw.course.network.CourseApiClient.getInstance()
+                                                .notifyCookieExpired(expected)
+                                        GlassToaster.show("导出失败：${e.message ?: "请稍后重试"}")
+                                    }
+                                } finally {
+                                    exportingPdf = false
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SystemSecondaryButton(
+                    text = "导出当前成绩（CSV）",
+                    onClick = {
+                        showExportDialog = false
+                        exportAcademicGrades(context, gradesToExport)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SystemSecondaryButton(
+                    text = "取消",
+                    onClick = { showExportDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
 }
 
 private fun exportAcademicGrades(context: Context, grades: List<GradeItemUi>) {

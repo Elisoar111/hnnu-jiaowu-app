@@ -166,6 +166,30 @@ object AiChatClient {
         onReasoning = onReasoning
     )
 
+    /**
+     * 填空题 AI 判题（非流式）。
+     *
+     * 与答疑共用同一份配置与重试策略，但使用独立的阅卷系统提示词，要求模型
+     * 只输出 JSON（解析见 [AiJudgeParser]）。调用方只在精确比对判错时触发，
+     * 答对不消耗 token。
+     */
+    suspend fun judgeFillBlank(
+        config: AiConfig,
+        question: ReviewQuestion,
+        userAnswer: String,
+        timeoutSeconds: Int = AiConfigRules.DEFAULT_TIMEOUT_SECONDS,
+        retries: Int = AiConfigRules.DEFAULT_RETRIES
+    ): Result = ask(
+        config = config,
+        systemPrompt = AiPrompts.JUDGE_SYSTEM_PROMPT,
+        userPrompt = AiPrompts.buildJudgePrompt(question, userAnswer),
+        history = emptyList(),
+        timeoutSeconds = timeoutSeconds,
+        retries = retries,
+        onDelta = null,
+        onReasoning = null
+    )
+
     private suspend fun ask(
         config: AiConfig,
         systemPrompt: String,

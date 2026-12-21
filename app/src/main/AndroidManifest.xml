@@ -168,6 +168,13 @@
             android:configChanges="uiMode"
             android:exported="false"
             android:screenOrientation="portrait" />
+        <!-- 教务系统「学生评价 / 教学评价」（xspjgl/xspj_cxXspj*，gnmkdm=N401605）：
+             支持选择评价等级、一键优秀、保存草稿与二次确认后提交。 -->
+        <activity
+            android:name=".TeachingEvaluationActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:screenOrientation="portrait" />
         <!-- 复习模块：题库导入 / 练习 / AI 答疑。数据全部本地，AI 请求走 https。 -->
         <activity
             android:name=".ReviewActivity"

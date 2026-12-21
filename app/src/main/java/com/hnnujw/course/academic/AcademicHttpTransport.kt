@@ -51,6 +51,24 @@ class AcademicHttpTransport(
         return bytes
     }
 
+    /**
+     * 下载二进制文件（如教务「学生成绩总表打印」生成的 PDF）。
+     *
+     * 与 [get] 共用同一会话 Cookie、重定向限制与域名白名单，只是不把响应体按
+     * 文本解码 —— PDF 是二进制，按 HTML 字符集解码会直接破坏文件。
+     */
+    suspend fun getBytes(url: String, referer: String? = null): ByteArray {
+        val response = requestBytes("GET", url, null, referer)
+        if (response.code !in 200..299) {
+            throw AcademicException(
+                if (response.code == 401 || response.code == 403) AcademicStatus.SESSION_EXPIRED
+                else AcademicStatus.PAGE_CHANGED,
+                "教务系统未返回有效文件（HTTP ${response.code}）"
+            )
+        }
+        return response.bytes
+    }
+
         suspend fun postForm(url: String, fields: Iterable<Pair<String, String>>, referer: String? = null, ajax: Boolean = false): AcademicResponse {
         val charset = session.pageCharset ?: runCatching { Charset.forName(school.pageCharset) }.getOrDefault(Charsets.UTF_8)
         val body = FormBody.Builder(charset).apply { fields.forEach { add(it.first, it.second) } }.build()

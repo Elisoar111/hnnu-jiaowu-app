@@ -15,8 +15,10 @@ import androidx.lifecycle.LifecycleOwner
 import com.hnnujw.course.review.AiChatClient
 import com.hnnujw.course.review.AiConfig
 import com.hnnujw.course.review.AiConfigStore
+import com.hnnujw.course.review.AiJudgeParser
 import com.hnnujw.course.review.AiPrompts
 import com.hnnujw.course.review.AiUsage
+import com.hnnujw.course.review.AiVerdict
 import com.hnnujw.course.review.ReviewQuestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,7 +70,17 @@ internal class PracticeAiController(
     var usageTotal by mutableStateOf<AiUsage?>(null)
         private set
 
+    /**
+     * 填空题 AI 判题状态，按题目复合键保存：换题再翻回来还能看到上次的判题结果。
+     * 只保存「AI 复核过」的题；精确比对直接判对/判错且未触发 AI 的题不会进来。
+     */
+    var judgeStates by mutableStateOf<Map<String, AiJudgeUiState>>(emptyMap())
+        private set
+
     private var requestJob: Job? = null
+    private var judgeJob: Job? = null
+    private var judgeKey: String? = null
+    private var judgeSeq = 0L
 
     /**
      * 请求代号。每次发起/取消自增，旧请求的流式回调即使晚到也会被丢弃，
@@ -116,6 +128,74 @@ internal class PracticeAiController(
         liveReasoning = StringBuilder()
     }
 
+    fun judgeStateOf(question: ReviewQuestion): AiJudgeUiState? = judgeStates[question.compositeKey]
+
+    /**
+     * 对一道填空题发起 AI 判题。
+     *
+     * 成功解析出结论后通过 [onVerdict] 回调（主线程）；调用方据此决定是否把
+     * 这道题判对/判错并落库。失败时状态停在 [AiJudgeUiState.Failed]，由界面
+     * 提供重试或按标准答案判分的出口。
+     */
+    fun judgeFill(
+        question: ReviewQuestion,
+        userAnswer: String,
+        onVerdict: (AiVerdict) -> Unit
+    ) {
+        val currentConfig = config
+        val key = question.compositeKey
+        if (!currentConfig.isConfigured) {
+            judgeStates = judgeStates + (key to AiJudgeUiState.Failed("还没有配置 AI，请先到「AI 答疑设置」填写 DeepSeek 的 API Key"))
+            return
+        }
+        cancelJudge()
+        val seq = judgeSeq
+        judgeKey = key
+        judgeStates = judgeStates + (key to AiJudgeUiState.Pending)
+        judgeJob = scope.launch {
+            val result = AiChatClient.judgeFillBlank(
+                config = currentConfig,
+                question = question,
+                userAnswer = userAnswer,
+                timeoutSeconds = currentConfig.timeoutSeconds,
+                retries = currentConfig.retries
+            )
+            if (seq != judgeSeq) return@launch
+            judgeKey = null
+            when (result) {
+                is AiChatClient.Result.Success -> {
+                    val verdict = AiJudgeParser.parse(result.text)
+                    if (verdict == null) {
+                        judgeStates = judgeStates + (key to AiJudgeUiState.Failed("AI 判题结果无法解析，请重试"))
+                    } else {
+                        judgeStates = judgeStates + (key to AiJudgeUiState.Done(verdict))
+                        onVerdict(verdict)
+                    }
+                }
+                is AiChatClient.Result.Failure -> {
+                    judgeStates = judgeStates + (key to AiJudgeUiState.Failed(result.message))
+                }
+            }
+        }
+    }
+
+    /** 清掉某道题的 AI 判题状态（「再想一下」重新作答时调用）。 */
+    fun clearJudgeState(question: ReviewQuestion) {
+        val key = question.compositeKey
+        if (judgeKey == key) cancelJudge()
+        judgeStates = judgeStates - key
+    }
+
+    private fun cancelJudge() {
+        judgeSeq++
+        judgeJob?.cancel()
+        judgeJob = null
+        judgeKey = null
+        if (judgeStates.values.any { it is AiJudgeUiState.Pending }) {
+            judgeStates = judgeStates.filterValues { it !is AiJudgeUiState.Pending }
+        }
+    }
+
     /** 发起一次讲解请求（含追问）。 */
     fun ask(question: ReviewQuestion, userAnswer: String, extra: String) {
         val request = AskRequest(question, userAnswer, extra)
@@ -133,6 +213,7 @@ internal class PracticeAiController(
      * 当成完整上下文）；用户可继续追问或重试。
      */
     fun stop() {
+        cancelJudge()
         if (!busy) return
         val text = liveAnswer.toString()
         val reasoning = liveReasoning.toString()

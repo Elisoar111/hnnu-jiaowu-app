@@ -157,6 +157,8 @@ fun SettingsScreen(
     onKaojiRegistration: () -> Unit = {},
     /** 空闲教室查询（教务系统内的场地查询，只读）。 */
     onEmptyRoom: () -> Unit = {},
+    /** 教学评价（选择评价、一键优秀、保存草稿与提交）。 */
+    onTeacherEvaluation: () -> Unit = {},
     /** 一卡通（校园卡余额 / 宿舍电费，只读）。 */
     onCampusCard: () -> Unit = {},
     /** 题库练习（从题库仓库取出题库刷题 + AI 答疑）。 */
@@ -266,9 +268,9 @@ fun SettingsScreen(
                 )
             }
 
-            // 校园服务：四个校园业务入口，按使用频率从高到低排。
+            // 校园服务：五个校园业务入口，按使用频率从高到低排。
             InsetGroupedSection(Modifier.moduleEntrance(3), header = "校园服务") {
-                // 顺序按使用频率：一卡通（天天看余额/消费）→ 空闲教室 → 考级报名 → 题库练习。
+                // 顺序按使用频率：一卡通（天天看余额/消费）→ 空闲教室 → 考级报名 → 教学评价 → 题库练习。
                 SettingsRow(
                     icon = Icons.Outlined.CreditCard,
                     iconTint = Color(0xFF34C759),
@@ -289,6 +291,13 @@ fun SettingsScreen(
                     title = "考级项目报名",
                     subtitle = "四六级、普通话等报名与退报",
                     onClick = onKaojiRegistration
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.School,
+                    iconTint = Color(0xFF00A3FF),
+                    title = "教学评价",
+                    subtitle = "选择评价、一键优秀、保存草稿与提交",
+                    onClick = onTeacherEvaluation
                 )
                 SettingsRow(
                     icon = Icons.Outlined.MenuBook,

@@ -574,6 +574,10 @@ fun SettingsRoute(
             runCatching { context.startActivity(Intent(context, com.hnnujw.course.EmptyRoomActivity::class.java)) }
                 .onFailure { GlassToaster.show("无法打开空闲教室查询") }
         },
+        onTeacherEvaluation = {
+            runCatching { context.startActivity(Intent(context, com.hnnujw.course.TeachingEvaluationActivity::class.java)) }
+                .onFailure { GlassToaster.show("无法打开教学评价页面") }
+        },
         onReview = {
             runCatching { context.startActivity(Intent(context, com.hnnujw.course.ReviewActivity::class.java)) }
                 .onFailure { GlassToaster.show("无法打开复习模块") }

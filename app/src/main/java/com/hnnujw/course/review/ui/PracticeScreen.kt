@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.hnnujw.course.review.AiChatClient
+import com.hnnujw.course.review.AiJudgeParser
 import com.hnnujw.course.review.ExamTimeoutAction
 import com.hnnujw.course.review.PracticeResult
 import com.hnnujw.course.review.PracticeSession
@@ -39,14 +43,18 @@ import com.hnnujw.course.review.ReviewPrefs
 import com.hnnujw.course.review.ReviewQuestion
 import com.hnnujw.course.review.elapsedSeconds
 import com.hnnujw.course.review.examTimeouts
+import com.hnnujw.course.review.judgeAnswer
 import com.hnnujw.course.review.practiceSummaryOf
 import com.hnnujw.course.review.remainingSeconds
 import com.hnnujw.course.ui.system.GlassPageScaffold
+import com.hnnujw.course.ui.system.GlassLoadingIndicator
 import com.hnnujw.course.ui.system.GlassProgressBar
 import com.hnnujw.course.ui.system.GlassSubpage
 import com.hnnujw.course.ui.system.GlassToaster
 import com.hnnujw.course.ui.system.SystemConfirmDialog
+import com.hnnujw.course.ui.system.SystemDialog
 import com.hnnujw.course.ui.system.rememberGlassAccessibilityMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -129,6 +137,9 @@ fun PracticeScreen(
     var summary by remember { mutableStateOf<PracticeSummary?>(null) }
     // 交卷二次确认的开关：只在还有没答的题时才置 true（见 requestSubmit）。
     var confirmSubmit by remember { mutableStateOf(false) }
+    // 考试交卷时的 AI 判题进度；total > 0 即表示正在复核填空题。
+    var aiGradingDone by remember { mutableIntStateOf(0) }
+    var aiGradingTotal by remember { mutableIntStateOf(0) }
 
     /**
      * 批量落库：整批一个事务。交卷补判 N 题不再起 N 个协程开 N 个独立事务。
@@ -161,18 +172,68 @@ fun PracticeScreen(
     /** 判分即落库：答对答错都要记，否则统计和错题本会漏。 */
     fun record(q: ReviewQuestion, correct: Boolean) = recordAll(listOf(q to correct))
 
+    /**
+     * 判分并落库（同时自增版本号刷新界面）。
+     *
+     * @param aiVerdictCorrect 填空题 AI 判题的结论：true 表示 AI 判定语义正确，
+     *   即使精确比对判错也按答对计入；null 走原来的精确比对。
+     */
+    fun judgeNow(q: ReviewQuestion, aiVerdictCorrect: Boolean? = null): Boolean {
+        val correct = session.judge(q, aiVerdictCorrect)
+        ui.answerVersion++
+        record(q, correct)
+        return correct
+    }
+
+    /**
+     * 让 AI 复核一道填空题。
+     *
+     * 只在精确比对判错时调用（答对不花 token）；失败时题目保持未判分，
+     * 由卡片上的「重试」/「按标准答案判分」决定下一步。
+     */
+    fun askAiJudge(q: ReviewQuestion) {
+        val raw = session.answerOf(q)
+        if (raw.isBlank()) return
+        ai.judgeFill(q, raw) { verdict ->
+            // 回调晚到时题目可能已经被交卷补判、改过答案或已被撤回：这些情况一律不采纳。
+            if (summary == null && !session.isJudged(q) && session.answerOf(q) == raw) {
+                judgeNow(q, aiVerdictCorrect = verdict.correct)
+            }
+        }
+    }
+
+    /**
+     * 「确认答案」入口。
+     *
+     * 选择题与考试模式：直接精确判分。
+     * 填空题（非限时、非背题、AI 已配置且开启开关）：先精确比对，答对直接判对；
+     * 判错再请 AI 复核语义是否等价，由 AI 的结论决定最终对错并只落库一次。
+     */
+    fun requestConfirm(q: ReviewQuestion) {
+        if (session.isJudged(q)) return
+        if (!session.isAnswerComplete(q)) return
+        val raw = session.answerOf(q)
+        val useAiJudge = q.isFill && !session.timing.isTimed && !session.memorize &&
+            ai.configured && ReviewPrefs.isAiJudgeFill(context)
+        if (useAiJudge && !judgeAnswer(q, raw)) {
+            askAiJudge(q)
+        } else {
+            judgeNow(q)
+        }
+    }
+
     // 提交（= 旧的「完成」）。顺序 / 乱序 / 考试都走这里；背题模式不判分，
     // 仍走「完成」直接返回，见底部导航。
     //
     // 用时按**墙钟差值**算，与倒计时同一口径：进程被杀后重建会话会沿用原来的
     // startedAt，所以中途被系统回收也算得进来。
-    fun submit(timedOut: Boolean = false) {
+    fun finishSubmit(timedOut: Boolean, aiJudged: List<ReviewQuestion>) {
         // 🔴 交卷时把"选了答案但没点确认答案"的题一并判分（2026-10 用户要求）。
         //
         // 起因：用户选了选项就点「下一题」往下走，交卷后总结页把这些题报成「未作答」、
         // 正确率也不对。根因是「确认答案」被当成了"这题算不算数"的开关 —— 它其实只是
         // "现在揭晓解析"。补判的这批同样要**落库**，否则交卷后数字变了、错题本却没记住。
-        val newlyJudged = session.judgePending()
+        val newlyJudged = (aiJudged + session.judgePending()).distinctBy { it.compositeKey }
         val unanswered = if (session.timing.isTimed) session.unansweredQuestions() else emptyList()
         if (newlyJudged.isNotEmpty() || unanswered.isNotEmpty()) {
             ui.answerVersion++
@@ -192,6 +253,72 @@ fun PracticeScreen(
     }
 
     /**
+     * 交卷。考试模式中途不逐题确认，因此这里统一把「精确比对判错的填空题」
+     * 交给 AI 复核，复核完再与其余未判题一起落库并进入总结页。
+     */
+    fun submit(timedOut: Boolean = false) {
+        if (aiGradingTotal > 0) return
+        val judgeConfig = ai.config
+        val aiEnabled = !session.memorize && judgeConfig.isConfigured &&
+            ReviewPrefs.isAiJudgeFill(context)
+        val candidates = if (aiEnabled) {
+            session.questions.filter { q ->
+                q.isFill &&
+                    !session.isJudged(q) &&
+                    session.isAnswerComplete(q) &&
+                    !judgeAnswer(q, session.answerOf(q))
+            }
+        } else {
+            emptyList()
+        }
+        if (candidates.isEmpty()) {
+            finishSubmit(timedOut, emptyList())
+            return
+        }
+
+        aiGradingDone = 0
+        aiGradingTotal = candidates.size
+        GlassToaster.show("正在用 AI 复核 ${candidates.size} 道填空题…")
+        scope.launch {
+            val judged = ArrayList<ReviewQuestion>(candidates.size)
+            var aiFailures = 0
+            try {
+                candidates.forEachIndexed { index, question ->
+                    val raw = session.answerOf(question)
+                    val verdict = when (
+                        val result = AiChatClient.judgeFillBlank(
+                            config = judgeConfig,
+                            question = question,
+                            userAnswer = raw,
+                            timeoutSeconds = judgeConfig.timeoutSeconds,
+                            retries = judgeConfig.retries
+                        )
+                    ) {
+                        is AiChatClient.Result.Success -> AiJudgeParser.parse(result.text)
+                        is AiChatClient.Result.Failure -> null
+                    }
+                    if (verdict == null) aiFailures++
+                    session.judge(question, aiVerdictCorrect = verdict?.correct)
+                    judged += question
+                    aiGradingDone = index + 1
+                }
+                ui.answerVersion++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                aiFailures++
+            } finally {
+                aiGradingDone = 0
+                aiGradingTotal = 0
+            }
+            if (aiFailures > 0) {
+                GlassToaster.show("有 $aiFailures 道题 AI 判题失败，已按标准答案判分")
+            }
+            finishSubmit(timedOut, judged)
+        }
+    }
+
+    /**
      * 「交卷」的唯一入口：还有没答的题时先问一句。
      *
      * 交卷是**不可撤销**的：summary 一旦非空，整屏换成总结页，练习页再也回不去。
@@ -202,6 +329,7 @@ fun PracticeScreen(
      * 限时考试到点的那条路径**不走这里**：那是系统收卷，没有「继续作答」可选项。
      */
     fun requestSubmit() {
+        if (aiGradingTotal > 0) return
         if (!session.memorize && session.answeredCount < session.total) {
             confirmSubmit = true
         } else {
@@ -269,7 +397,7 @@ fun PracticeScreen(
     LaunchedEffect(ui.autoAdvanceTick) {
         if (ui.autoAdvanceTick == 0) return@LaunchedEffect
         delay(AUTO_NEXT_DELAY_MS)
-        if (ui.autoNext && summary == null && index < session.total - 1) index++
+        if (!session.memorize && ui.autoNext && summary == null && index < session.total - 1) index++
     }
 
     // 换题时重置本题的界面状态：收藏读库、AI 弹窗收起、**对话历史清空**、累计用量归零；
@@ -461,6 +589,10 @@ fun PracticeScreen(
                             session.setFillAnswer(current, text)
                             ui.answerVersion++
                         },
+                        onFillBlankChange = { index, text ->
+                            session.setFillBlankAnswer(current, index, text)
+                            ui.answerVersion++
+                        },
                         onSelect = { letter ->
                             session.select(current, letter)
                             ui.answerVersion++
@@ -472,11 +604,10 @@ fun PracticeScreen(
                             }
                         },
                         onConfirm = {
-                            val correct = session.judge(current)
-                            ui.answerVersion++
-                            record(current, correct)
+                            requestConfirm(current)
                         },
                         onUnjudge = {
+                            ai.clearJudgeState(current)
                             session.unjudge(current)
                             ui.answerVersion++
                         },
@@ -498,7 +629,10 @@ fun PracticeScreen(
                         // 同一屏两个「确认答案」既重复又容易点错（2026-12 用户反馈）。
                         // 多选题的「选完全部答案后点底部确认」提示仍由 QuestionCard 自己给出，
                         // 因为它描述的就是底部那颗按钮。
-                        showConfirm = false
+                        showConfirm = false,
+                        aiJudgeState = ai.judgeStateOf(current),
+                        onRetryAiJudge = { askAiJudge(current) },
+                        onFallbackJudge = { judgeNow(current) }
                     )
                 }
             }
@@ -515,20 +649,23 @@ fun PracticeScreen(
             // 🔴 右侧那颗会在这三种之间切换（下一题 / 完成 / 提交），**高度必须跟着变**：
             // 主按钮 48dp、次级 42dp，而 Row 默认按顶部对齐 —— 不显式抬高次级那颗，
             // 底部就会露出参差的一截（2026-10 按钮排版统一时修）。
-            val currentAnswer = remember(question, ui.answerVersion) { session.answerOf(question) }
             val currentJudged = remember(question, ui.answerVersion) { session.isJudged(question) }
+            val currentAnswerComplete = remember(question, ui.answerVersion) {
+                session.isAnswerComplete(question)
+            }
+            val currentJudgeState = ai.judgeStateOf(question)
+            val currentJudging = currentJudgeState is AiJudgeUiState.Pending
             PracticeNavigationBar(
                 memorize = session.memorize,
                 examMode = session.timing.isTimed,
                 isLast = isLast,
                 canGoBack = index > 0,
                 needsConfirmation = !session.memorize && !session.timing.isTimed && !currentJudged,
-                canConfirm = currentAnswer.isNotBlank(),
+                canConfirm = currentAnswerComplete && !currentJudging,
+                confirmLabel = if (currentJudging) "AI 判题中…" else "确认答案",
                 onPrevious = { if (index > 0) index-- },
                 onConfirm = {
-                    val correct = session.judge(question)
-                    ui.answerVersion++
-                    record(question, correct)
+                    requestConfirm(question)
                 },
                 onNext = { if (index < session.total - 1) index++ },
                 onSubmit = { requestSubmit() },
@@ -565,6 +702,36 @@ fun PracticeScreen(
             },
             onDismiss = { confirmSubmit = false }
         )
+    }
+
+    if (aiGradingTotal > 0) {
+        SystemDialog(
+            onDismissRequest = {},
+            title = {
+                Text(
+                    text = "AI 正在判题",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GlassLoadingIndicator(size = 30.dp)
+                Text(
+                    text = "正在复核填空题 ${aiGradingDone}/${aiGradingTotal}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "复核完成后会自动交卷并显示成绩。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 
     if (ui.showAi && !session.timing.isTimed) {

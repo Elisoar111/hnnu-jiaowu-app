@@ -1,6 +1,8 @@
 package com.hnnujw.course.review.ui
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -11,8 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hnnujw.course.review.ALL_CHAPTERS_LABEL
@@ -83,8 +89,9 @@ fun BankFavoriteScreen(
 
     // 章节筛选：空集 = 全部章节（与错题本、题库详情页同一套语义）。
     var chapterFilter by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // 点开的收藏题（null = 没打开）。
-    var viewing by remember { mutableStateOf<ReviewQuestion?>(null) }
+    // 点开的收藏题复合键（null = 没打开）。存键而不是题目对象，详情才能始终从
+    // 当前筛选后的列表里取位置，并顺手得到上一题、下一题。
+    var viewingKey by remember { mutableStateOf<String?>(null) }
 
     // 章节列表来自**收藏题本身**：没有收藏的章节摆在这里只是噪声。
     val chapters = remember(questions) { favoriteChapterCounts(questions) }
@@ -226,21 +233,35 @@ fun BankFavoriteScreen(
             }
 
             items(visible, key = { "${it.bankId}::${it.id}" }) { question ->
-                FavoriteRow(question, onClick = { viewing = question })
+                FavoriteRow(question, onClick = { viewingKey = question.compositeKey })
             }
         }
 
         // 点开一道收藏题 = 看原题。与错题本同一形态；必须在 LazyColumn 之外，
         // 因为 LazyListScope 的 lambda 不是 @Composable 上下文。
-        val open = viewing
+        val openIndex = visible.indexOfFirst { it.compositeKey == viewingKey }
+        val open = visible.getOrNull(openIndex)
+        if (viewingKey != null && open == null) {
+            LaunchedEffect(viewingKey) { viewingKey = null }
+        }
         if (open != null) {
-            GlassSubpage(onDismiss = { viewing = null }) { close ->
+            GlassSubpage(onDismiss = { viewingKey = null }) { close ->
                 FavoriteQuestionViewer(
                     question = open,
+                    position = openIndex + 1,
+                    total = visible.size,
+                    hasPrevious = openIndex > 0,
+                    hasNext = openIndex < visible.lastIndex,
+                    onPrevious = {
+                        visible.getOrNull(openIndex - 1)?.let { viewingKey = it.compositeKey }
+                    },
+                    onNext = {
+                        visible.getOrNull(openIndex + 1)?.let { viewingKey = it.compositeKey }
+                    },
                     onClose = close,
                     onPracticeThis = {
                         close()
-                        viewing = null
+                        viewingKey = null
                         onStartPractice(
                             PracticeLaunch(
                                 bankId = bankId,
@@ -264,13 +285,38 @@ fun BankFavoriteScreen(
 @Composable
 private fun FavoriteQuestionViewer(
     question: ReviewQuestion,
+    position: Int,
+    total: Int,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     onClose: () -> Unit,
     onPracticeThis: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    GlassPageScaffold(title = "收藏详情", subtitle = question.chapter.ifBlank { null }, onBack = onClose) { padding ->
+    val listState = rememberLazyListState()
+    LaunchedEffect(question.compositeKey) {
+        listState.scrollToItem(0)
+    }
+    GlassPageScaffold(
+        title = "收藏详情",
+        subtitle = question.chapter.ifBlank { null },
+        onBack = onClose,
+        bottomBar = {
+            FavoriteNavigationBar(
+                position = position,
+                total = total,
+                hasPrevious = hasPrevious,
+                hasNext = hasNext,
+                onPrevious = onPrevious,
+                onNext = onNext
+            )
+        }
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding() + 8.dp,
                 bottom = padding.calculateBottomPadding() + 24.dp,
@@ -368,6 +414,53 @@ private fun FavoriteQuestionViewer(
                 )
             }
         }
+    }
+}
+
+/** 收藏详情固定的翻题栏；翻页范围与列表当前的章节筛选一致。 */
+@Composable
+private fun FavoriteNavigationBar(
+    position: Int,
+    total: Int,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .background(scheme.surface.copy(alpha = 0.58f), RoundedCornerShape(24.dp))
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SecondaryAction(
+            text = "上一题",
+            enabled = hasPrevious,
+            onClick = onPrevious,
+            height = ConfirmButtonHeight,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "$position / $total",
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(54.dp)
+        )
+        SecondaryAction(
+            text = "下一题",
+            enabled = hasNext,
+            onClick = onNext,
+            height = ConfirmButtonHeight,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

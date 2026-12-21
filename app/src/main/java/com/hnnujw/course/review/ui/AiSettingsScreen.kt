@@ -44,6 +44,7 @@ import com.hnnujw.course.ui.system.GlassLoadingIndicator
 import com.hnnujw.course.ui.system.GlassPageScaffold
 import com.hnnujw.course.ui.system.GlassTextField
 import com.hnnujw.course.ui.system.GlassToaster
+import com.hnnujw.course.ui.system.LiquidSwitch
 import com.hnnujw.course.ui.system.MarkdownText
 import com.hnnujw.course.ui.system.SystemDialog
 import com.hnnujw.course.ui.system.SystemPrimaryButton
@@ -83,6 +84,8 @@ fun AiSettingsScreen(onBack: () -> Unit) {
     var savedKey by remember { mutableStateOf("") }
     // 「追问上下文」偏好：换题是否保留 AI 问答历史。
     var keepAiHistory by remember { mutableStateOf(ReviewPrefs.isKeepAiHistory(context)) }
+    // 「填空题 AI 判题」偏好：精确比对判错时是否让 AI 复核。
+    var aiJudgeFill by remember { mutableStateOf(ReviewPrefs.isAiJudgeFill(context)) }
     /** 编辑器草稿里的新 Key；空 = 不改动已保存的那条。 */
     var draftKey by remember { mutableStateOf("") }
     var timeoutSeconds by remember { mutableStateOf(AiConfigRules.DEFAULT_TIMEOUT_SECONDS) }
@@ -196,6 +199,49 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            // ── ①·补 填空题 AI 判题 ──────────────────────────────────────
+            // 默认关闭；开启后普通练习即时复核，考试交卷时统一复核。
+            Card {
+                Text(
+                    text = "填空题 AI 判题",
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (aiJudgeFill) {
+                        "填空题作答与标准答案不一致时，自动请 AI 复核语义是否等价；考试交卷时统一复核（答对不调用）。"
+                    } else {
+                        "已关闭：填空题仅按标准答案精确比对判分，不调用 AI。"
+                    },
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (aiJudgeFill) "已开启" else "已关闭",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    LiquidSwitch(
+                        checked = aiJudgeFill,
+                        onCheckedChange = { checked ->
+                            aiJudgeFill = checked
+                            ReviewPrefs.setAiJudgeFill(context, checked)
+                        }
+                    )
+                }
             }
             // ── ② API Key ────────────────────────────────────────────────
             Card {

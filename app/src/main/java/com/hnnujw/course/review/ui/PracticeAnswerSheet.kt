@@ -130,21 +130,23 @@ internal fun AnswerSheetTrigger(
                     modifier = Modifier.size(18.dp)
                 )
             }
-            Row(
-                modifier = Modifier.clickable { onAutoNextChange(!autoNext) },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "自动下一题",
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.width(8.dp))
-                LiquidSwitch(checked = autoNext, onCheckedChange = onAutoNextChange)
+            if (!session.memorize) {
+                Row(
+                    modifier = Modifier.clickable { onAutoNextChange(!autoNext) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "自动下一题",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    LiquidSwitch(checked = autoNext, onCheckedChange = onAutoNextChange)
+                }
             }
         }
-        if (autoNext) {
+        if (!session.memorize && autoNext) {
             Text(
                 text = "多选题不会自动跳转。",
                 fontSize = 11.sp,

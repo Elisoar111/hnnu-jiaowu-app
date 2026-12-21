@@ -31,8 +31,6 @@ internal fun PracticeProgressHeader(
     index: Int
 ) {
     val answered = remember(session, version) { session.answeredCount }
-    val judged = remember(session, version) { session.judgedCount }
-    val accuracy = remember(session, version) { session.accuracy }
     val scheme = MaterialTheme.colorScheme
 
     Column(
@@ -62,12 +60,11 @@ internal fun PracticeProgressHeader(
                 color = scheme.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
-            when {
-                session.timing.isTimed -> ExamCountdownText(
+            if (session.timing.isTimed) {
+                ExamCountdownText(
                     totalSeconds = session.timing.durationSeconds,
                     startedAt = session.startedAt
                 )
-                judged > 0 && !session.memorize -> AccuracyPill((accuracy * 100).toInt())
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -79,22 +76,6 @@ internal fun PracticeProgressHeader(
     }
 }
 
-/** 判分后的正确率胶囊：只在已经有判定结果时出现，没答过的题不占这一格。 */
-@Composable
-private fun AccuracyPill(percent: Int) {
-    val scheme = MaterialTheme.colorScheme
-    Text(
-        text = "正确率 $percent%",
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = scheme.primary,
-        modifier = Modifier
-            .background(scheme.primary.copy(alpha = 0.14f), RoundedCornerShape(50))
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    )
-}
-
 /** 固定的底部操作栏：确认、翻页与交卷不再依赖题目正文长度。 */
 @Composable
 internal fun PracticeNavigationBar(
@@ -104,6 +85,7 @@ internal fun PracticeNavigationBar(
     canGoBack: Boolean,
     needsConfirmation: Boolean,
     canConfirm: Boolean,
+    confirmLabel: String = "确认答案",
     onPrevious: () -> Unit,
     onConfirm: () -> Unit,
     onNext: () -> Unit,
@@ -149,7 +131,7 @@ internal fun PracticeNavigationBar(
         } else {
             if (needsConfirmation) {
                 ConfirmButton(
-                    text = "确认答案",
+                    text = confirmLabel,
                     enabled = canConfirm,
                     onClick = onConfirm,
                     modifier = Modifier.weight(1.25f)

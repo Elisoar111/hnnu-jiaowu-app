@@ -288,6 +288,142 @@ fun fillAnswerMatches(expected: String, userAnswer: String): Boolean {
     return acceptedFillAnswers(expected).any { normalizeFillAnswer(it) == user }
 }
 
+/** 题干里的「空」：连续两个及以上的下划线（兼容全角）。 */
+private val FILL_BLANK_MARK = Regex("[_＿]{2,}")
+
+/** 题干里空的原始数量（没有下划线时为 0）。 */
+fun countFillBlanks(stem: String): Int = FILL_BLANK_MARK.findAll(stem).count()
+
+/**
+ * 这道填空题应该出现几个输入框：题干有 2 个及以上下划线时按空数来，
+ * 否则按 1 个处理（没有下划线的老题也照常只有一个输入框）。
+ */
+fun ReviewQuestion.blankCount(): Int =
+    if (isFill) countFillBlanks(stem).coerceAtLeast(1) else 0
+
+/** 多空填空：题干里至少有两个空。 */
+fun ReviewQuestion.isMultiBlank(): Boolean = isFill && countFillBlanks(stem) >= 2
+
+/** 多空作答在会话里的存储分隔符（Unit Separator，正常文本不会出现）。 */
+private const val FILL_BLANK_STORAGE_SEP = '\u001F'
+
+fun encodeFillBlanks(parts: List<String>): String = parts.joinToString(FILL_BLANK_STORAGE_SEP.toString())
+
+fun decodeFillBlanks(raw: String): List<String> =
+    if (raw.isEmpty()) emptyList() else raw.split(FILL_BLANK_STORAGE_SEP)
+
+/** 按顶层（不进入括号、不进入引号）的分隔符切段。 */
+private fun splitTopLevel(text: String, separators: Set<Char>): List<String> {
+    val out = ArrayList<String>()
+    val current = StringBuilder()
+    var depth = 0
+    var quote: Char? = null
+    for (ch in text) {
+        when {
+            quote != null -> {
+                current.append(ch)
+                if (ch == quote) quote = null
+            }
+            ch == '"' || ch == '“' -> {
+                quote = if (ch == '“') '”' else ch
+                current.append(ch)
+            }
+            ch == '(' || ch == '（' || ch == '[' || ch == '【' -> {
+                depth++
+                current.append(ch)
+            }
+            ch == ')' || ch == '）' || ch == ']' || ch == '】' -> {
+                depth = (depth - 1).coerceAtLeast(0)
+                current.append(ch)
+            }
+            depth == 0 && ch in separators -> {
+                out.add(current.toString().trim())
+                current.clear()
+            }
+            else -> current.append(ch)
+        }
+    }
+    out.add(current.toString().trim())
+    return out
+}
+
+/**
+ * 把一个多空填空的整条标准答案拆成每空一段。
+ *
+ * 题库里多空答案的常见写法是「属性、行为」「声明对象、实例化对象」，也有用
+ * `|`、`；`、`，` 等分隔的导入题库。只有在能拆出恰好 [count] 段时才采用拆分，
+ * 否则返回空列表由判分逻辑走整体比对兜底 —— 宁可不拆，也不能把
+ * `main()（main）` 这类本来带括号的单个答案误拆成两段。
+ */
+fun splitFillAnswers(answer: String, count: Int): List<String> {
+    if (count < 2) return emptyList()
+    val raw = answer.trim()
+    if (raw.isEmpty()) return emptyList()
+    val byPipe = splitTopLevel(raw, setOf('|', '｜'))
+    if (byPipe.size == count) return byPipe
+    val byCommon = splitTopLevel(raw, setOf('、', '；', ';', '，', ','))
+    if (byCommon.size == count) return byCommon
+    return emptyList()
+}
+
+/** 每空的标准答案（长度 = 空数）；拆不出恰好空数时退回整条答案。 */
+fun ReviewQuestion.expectedFillBlanks(): List<String> {
+    val count = blankCount()
+    if (count < 2) return listOf(answer)
+    return splitFillAnswers(answer, count).ifEmpty { listOf(answer) }
+}
+
+/** 用户每空的作答（补齐到空数，方便界面逐空渲染）。 */
+fun ReviewQuestion.decodeUserFillBlanks(raw: String): List<String> {
+    val count = blankCount()
+    val parts = decodeFillBlanks(raw)
+    return if (count >= 2) List(count) { parts.getOrElse(it) { "" } } else listOf(raw)
+}
+
+/** 作答是否已填完整：选择题要有选项字母；多空填空要每一空都有内容。 */
+fun ReviewQuestion.isAnswerComplete(raw: String): Boolean {
+    if (!isFill) return normalizeAnswer(raw).isNotEmpty()
+    val count = blankCount()
+    if (count < 2) return raw.isNotBlank()
+    return decodeUserFillBlanks(raw).all { it.isNotBlank() }
+}
+
+/**
+ * 填空题判分：单空沿用整条答案比对；多空要求每一空都与对应标准答案匹配
+ * （同样接受括号备选写法）；标准答案拆不出恰好空数时，把用户各空用常见
+ * 分隔符拼回去与整条答案比对兜底。
+ */
+fun judgeFillBlanks(question: ReviewQuestion, userAnswer: String): Boolean {
+    val count = question.blankCount()
+    if (count < 2) return fillAnswerMatches(question.answer, userAnswer)
+    val userParts = question.decodeUserFillBlanks(userAnswer)
+    if (userParts.any { it.isBlank() }) return false
+    val expected = question.expectedFillBlanks()
+    if (expected.size == count) {
+        return expected.indices.all { fillAnswerMatches(expected[it], userParts[it]) }
+    }
+    val joiners = listOf("", "、", "，", ",", "；", ";", "|", " ")
+    return joiners.any { fillAnswerMatches(question.answer, userParts.joinToString(it)) }
+}
+
+/** 把用户作答拼成适合展示/AI 提示词的文案（多空带「第 N 空」）。 */
+fun displayFillAnswer(question: ReviewQuestion, raw: String): String {
+    val count = question.blankCount()
+    if (count < 2) return raw
+    return question.decodeUserFillBlanks(raw)
+        .mapIndexed { index, text -> "第${index + 1}空：${text.ifBlank { "（未填写）" }}" }
+        .joinToString("；")
+}
+
+/** 标准答案的展示文案：多空且能拆开时逐空展示，否则用题库原文。 */
+fun displayExpectedFillAnswer(question: ReviewQuestion): String {
+    val count = question.blankCount()
+    if (count < 2) return question.answer
+    val expected = question.expectedFillBlanks()
+    if (expected.size != count) return question.answer
+    return expected.mapIndexed { index, text -> "第${index + 1}空：$text" }.joinToString("；")
+}
+
 /** 题型的中文全称，供界面展示。 */
 fun ReviewQuestion.typeLabel(): String = when (type) {
     ReviewQuestion.TYPE_MULTI -> "多选题"

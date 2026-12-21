@@ -38,6 +38,49 @@ internal object AiPrompts {
             "不要擅自改动答案，也不要编造题目未提供的信息。"
 
     /**
+     * 判题（阅卷）用的系统提示词。
+     *
+     * 与答疑分开：答疑是「讲给人听」，判题是「给出可解析的结论」。强制 JSON 输出，
+     * 并要求多空题逐空判断、全部空正确才算整题正确，避免模型只给一段模棱两可的文字。
+     */
+    const val JUDGE_SYSTEM_PROMPT =
+        "你是一位严谨、公正的阅卷老师，正在批改学生的填空题作答。" +
+            "请判断学生的作答与参考答案在语义上是否等价：意思相同即可判对，" +
+            "不要求字面完全相同；但关键概念、数值、符号写错或缺失时必须判错。" +
+            "如果题目有多个空，请逐空判断，所有空都正确时整题才算正确。" +
+            "只输出一个 JSON 对象，不要输出 Markdown 代码块或任何额外文字。格式：" +
+            "{\"correct\": true或false, \"score\": 0到100的整数, " +
+            "\"blanks\": [{\"correct\": true或false, \"reason\": \"该空简短理由\"}], " +
+            "\"reason\": \"整题简短理由，说明哪里对/错\"}。" +
+            "blanks 数组的长度必须等于题目空数，按空顺序排列。理由用简体中文，简洁准确。"
+
+    /**
+     * 把一道填空题拼成给「AI 判题」的阅卷材料。
+     *
+     * @param userAnswer 会话里存的原始作答（多空用 Unit Separator 分隔）。
+     */
+    fun buildJudgePrompt(question: ReviewQuestion, userAnswer: String): String = buildString {
+        val count = question.blankCount()
+        append("题目类型：").append(if (count >= 2) "填空题（共 $count 空）" else "填空题").append('\n')
+        if (question.chapter.isNotBlank()) append("所属章节：").append(question.chapter).append('\n')
+        append("题干：").append(question.stem).append('\n')
+        append("标准答案：").append(question.answer).append('\n')
+        if (count >= 2) {
+            val expected = question.expectedFillBlanks()
+            if (expected.size == count) {
+                expected.forEachIndexed { index, text ->
+                    append("第").append(index + 1).append("空参考答案：").append(text).append('\n')
+                }
+            }
+        }
+        append("学生作答：").append(displayFillAnswer(question, userAnswer)).append('\n')
+        if (question.explanation.isNotBlank()) {
+            append("题库解析（仅供参考）：").append(question.explanation).append('\n')
+        }
+        append("请按系统要求只输出 JSON 判题结果。")
+    }.trim()
+
+    /**
      * 把一道题拼成给模型的提问文本。
      *
      * @param userAnswer 用户本次所选；为空表示用户还没作答就问 AI。
@@ -60,7 +103,7 @@ internal object AiPrompts {
         append("正确答案：").append(question.answer).append('\n')
         if (userAnswer.isNotBlank()) {
             val right = judgeAnswer(question, userAnswer)
-            append("我的作答：").append(userAnswer)
+            append("我的作答：").append(if (question.isFill) displayFillAnswer(question, userAnswer) else userAnswer)
                 .append(if (right) "（回答正确）" else "（回答错误）").append('\n')
             if (!right) {
                 append("请重点分析：我为什么会选错，以及正确选项为什么对。\n")
@@ -94,7 +137,10 @@ internal object AiPrompts {
                     question.stem
                 }
             )
-            if (userAnswer.isNotBlank()) append("\n（我选了 ").append(userAnswer).append("）")
+            if (userAnswer.isNotBlank()) {
+                append(if (question.isFill) "\n（我填了 " else "\n（我选了 ")
+                    .append(if (question.isFill) displayFillAnswer(question, userAnswer) else userAnswer).append("）")
+            }
             append("\n\n我想问：")
         }
 

@@ -1,5 +1,6 @@
 package com.hnnujw.course.review.ui
 
+import com.hnnujw.course.review.AiVerdict
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -80,3 +81,10 @@ internal class PracticeUiState(autoNextDefault: Boolean) {
 @Composable
 internal fun rememberPracticeUiState(autoNextDefault: Boolean): PracticeUiState =
     remember { PracticeUiState(autoNextDefault) }
+
+/** 填空题 AI 判题在界面上的几种状态。 */
+sealed interface AiJudgeUiState {
+    data object Pending : AiJudgeUiState
+    data class Done(val verdict: AiVerdict) : AiJudgeUiState
+    data class Failed(val message: String) : AiJudgeUiState
+}

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -34,8 +35,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hnnujw.course.review.PracticeSession
+import com.hnnujw.course.review.AiVerdict
 import com.hnnujw.course.review.ReviewQuestion
+import com.hnnujw.course.review.blankCount
 import com.hnnujw.course.review.displayOptions
+import com.hnnujw.course.review.displayExpectedFillAnswer
+import com.hnnujw.course.review.displayFillAnswer
+import com.hnnujw.course.review.expectedFillBlanks
+import com.hnnujw.course.review.fillAnswerMatches
+import com.hnnujw.course.review.isMultiBlank
 import com.hnnujw.course.review.toDisplayAnswer
 import com.hnnujw.course.review.typeLabel
 import com.hnnujw.course.ui.system.GlassCircleButton
@@ -55,6 +63,8 @@ fun QuestionCard(
     onSelect: (String) -> Unit,
     /** 填空题输入框的文字变化回调；选择题没有输入框，不会被调用。 */
     onFillChange: (String) -> Unit = {},
+    /** 多空填空：第 index 空的文字变化回调。 */
+    onFillBlankChange: (Int, String) -> Unit = { _, _ -> },
     onConfirm: () -> Unit,
     onUnjudge: () -> Unit,
     isFavorite: Boolean,
@@ -87,15 +97,26 @@ fun QuestionCard(
     version: Int = 0,
     /** 底部固定操作栏已提供「确认答案」时传 false，避免同一动作出现两次。 */
     showConfirm: Boolean = true,
+    /** 填空题 AI 判题状态（未触发过为 null）。 */
+    aiJudgeState: AiJudgeUiState? = null,
+    /** AI 判题失败后点「重试」。 */
+    onRetryAiJudge: () -> Unit = {},
+    /** AI 判题失败后点「按标准答案判分」（放弃 AI 复核，直接按精确比对判分）。 */
+    onFallbackJudge: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val answer = remember(question, version) { session.answerOf(question) }
+    val fillParts = remember(question, version) {
+        if (question.isFill) session.fillAnswerTexts(question) else emptyList()
+    }
     val judged = remember(question, version) { session.isJudged(question) }
     val correct = remember(question, version) { session.isCorrect(question) }
     // 揭晓 = 已判分 或 背题模式。选项着色、答案/解析展示都看它。
     val revealed = judged || memorize
     // 真正可以显示对错的状态：考试中途即使判过分也不揭晓。
     val revealTruth = (judged && !hideVerdict) || memorize
+    val judging = aiJudgeState is AiJudgeUiState.Pending
+    val aiVerdict = (aiJudgeState as? AiJudgeUiState.Done)?.verdict
 
     // 🔴 这里**绝不能**再挂 Modifier.verticalScroll（曾经的线上事故）。
     //
@@ -116,18 +137,26 @@ fun QuestionCard(
     ) {
         // 题型 / 章节 / 收藏收成一行：这两条元信息比题干次要得多，各占一行会把题干
         // 顶下去两行 —— 长题干时第一屏连选项都看不到。
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            QuestionMetaChip(text = question.typeLabel(), highlighted = true)
-            if (question.chapter.isNotBlank()) {
-                Spacer(Modifier.width(6.dp))
-                QuestionMetaChip(
-                    text = question.chapter,
-                    highlighted = false,
-                    // 章节名可能很长：让它在星标之前截断，而不是把星标挤出屏幕。
-                    modifier = Modifier.weight(1f, fill = false)
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QuestionMetaChip(text = question.typeLabel(), highlighted = true)
+                if (question.chapter.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    QuestionMetaChip(
+                        text = question.chapter,
+                        highlighted = false,
+                        // 章节名可能很长：让它在星标之前截断，而不是把星标挤出屏幕。
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             GlassCircleButton(
                 onClick = onToggleFavorite,
                 icon = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -156,16 +185,44 @@ fun QuestionCard(
             displayOptions(question, session.shuffleOptions, session.shuffleSeed)
         }
         if (question.isFill) {
-            // 填空题没有选项：作答是一个文本输入框。判定后收起输入框，看答案条。
+            // 填空题没有选项：单空一个输入框，两个及以上空位逐空各给一个输入框。
+            // 判定后收起输入框，看答案条（多空另给出逐空明细）。
             if (!revealed) {
-                GlassTextField(
-                    value = answer,
-                    onValueChange = onFillChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = "请输入答案",
-                    singleLine = true,
-                    enabled = true
-                )
+                if (question.isMultiBlank()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        fillParts.forEachIndexed { index, text ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "第 ${index + 1} 空",
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(56.dp)
+                                )
+                                GlassTextField(
+                                    value = text,
+                                    onValueChange = { onFillBlankChange(index, it) },
+                                    modifier = Modifier.weight(1f),
+                                    placeholder = "请输入第 ${index + 1} 空",
+                                    singleLine = true,
+                                    enabled = !judging
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    GlassTextField(
+                        value = answer,
+                        onValueChange = onFillChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "请输入答案",
+                        singleLine = true,
+                        enabled = !judging
+                    )
+                }
+            } else if (question.isMultiBlank()) {
+                FillBlanksReview(question, fillParts, correct, aiVerdict)
             }
             Spacer(Modifier.height(10.dp))
         } else {
@@ -191,6 +248,24 @@ fun QuestionCard(
 
         // 确认
         if (!revealed) {
+            if (judging) {
+                Spacer(Modifier.height(4.dp))
+                InlineSpinner("AI 正在判题…", Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "正在复核你的填空答案与标准答案是否语义等价。",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (aiJudgeState is AiJudgeUiState.Failed) {
+                Spacer(Modifier.height(4.dp))
+                AiJudgeFailedCard(
+                    message = aiJudgeState.message,
+                    onRetry = onRetryAiJudge,
+                    onFallback = onFallbackJudge
+                )
+            }
             if (!hideVerdict) {
                 if (showConfirm) {
                     Spacer(Modifier.height(4.dp))
@@ -211,7 +286,11 @@ fun QuestionCard(
                     )
                 } else if (question.isFill) {
                     Text(
-                        text = "填空题：在输入框里写出答案后点底部「确认答案」。",
+                        text = if (question.isMultiBlank()) {
+                            "填空题（共 ${question.blankCount()} 空）：逐空填写后点底部「确认答案」。"
+                        } else {
+                            "填空题：在输入框里写出答案后点底部「确认答案」。"
+                        },
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -234,12 +313,16 @@ fun QuestionCard(
                 // 判分本身走的是原始字母（PracticeSession 里），这里只是翻译给眼睛看。
                 VerdictBanner(
                     correct = correct,
-                    answer = if (question.isFill) question.answer else toDisplayAnswer(question.answer, display),
-                    userAnswer = if (question.isFill) answer else toDisplayAnswer(answer, display)
+                    answer = if (question.isFill) displayExpectedFillAnswer(question) else toDisplayAnswer(question.answer, display),
+                    userAnswer = if (question.isFill) displayFillAnswer(question, answer) else toDisplayAnswer(answer, display)
                 )
+                if (aiVerdict != null) {
+                    Spacer(Modifier.height(10.dp))
+                    AiJudgeResultCard(aiVerdict)
+                }
             } else {
                 // 背题模式：用户没作答，所以不判对错，直接摊开正确答案。
-                AnswerBanner(answer = if (question.isFill) question.answer else toDisplayAnswer(question.answer, display))
+                AnswerBanner(answer = if (question.isFill) displayExpectedFillAnswer(question) else toDisplayAnswer(question.answer, display))
             }
             if (question.explanation.isNotBlank() && !(judged && hideVerdict)) {
                 Spacer(Modifier.height(10.dp))
@@ -459,5 +542,183 @@ private fun AnswerBanner(answer: String) {
             fontWeight = FontWeight.SemiBold,
             color = scheme.onSurface
         )
+    }
+}
+
+/**
+ * 多空填空判分后的逐空明细：每空一行，标出对错与正确答案。
+ *
+ * 判定来源的优先级：AI 逐空结论 > AI 整题结论 > 精确逐空比对 > 整题结论。
+ * 这样即使 AI 只给了整题对错，也不会把某空误显示成红叉。
+ */
+@Composable
+private fun FillBlanksReview(
+    question: ReviewQuestion,
+    parts: List<String>,
+    overallCorrect: Boolean,
+    aiVerdict: AiVerdict?
+) {
+    val expected = remember(question) { question.expectedFillBlanks() }
+    val perBlankSplit = expected.size == question.blankCount()
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        parts.forEachIndexed { index, text ->
+            val aiBlank = aiVerdict?.blanks?.getOrNull(index)
+            val blankCorrect = when {
+                aiBlank?.correct != null -> aiBlank.correct
+                aiVerdict != null -> overallCorrect
+                perBlankSplit -> fillAnswerMatches(expected[index], text)
+                else -> overallCorrect
+            }
+            val color = if (blankCorrect) SemanticSuccess else scheme.error
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(color.copy(alpha = 0.10f))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "第 ${index + 1} 空",
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = color,
+                        modifier = Modifier.width(52.dp)
+                    )
+                    Text(
+                        text = text.ifBlank { "（未填写）" },
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (blankCorrect) Icons.Rounded.Check else Icons.Rounded.Close,
+                        contentDescription = if (blankCorrect) "正确" else "错误",
+                        tint = color,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                if (!blankCorrect && perBlankSplit) {
+                    Text(
+                        text = "正确答案：${expected[index]}",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
+                }
+                val reason = aiBlank?.reason.orEmpty()
+                if (reason.isNotBlank()) {
+                    Text(
+                        text = "AI：$reason",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** AI 判题失败（网络/Key/解析失败）：给重试与退回精确判分两条路。 */
+@Composable
+private fun AiJudgeFailedCard(
+    message: String,
+    onRetry: () -> Unit,
+    onFallback: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(scheme.error.copy(alpha = 0.10f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "AI 判题未完成",
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.error
+        )
+        Text(
+            text = message.ifBlank { "请检查网络或 AI 配置后重试" },
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = scheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryAction(
+                text = "重试 AI 判题",
+                onClick = onRetry,
+                modifier = Modifier.weight(1f)
+            )
+            SecondaryAction(
+                text = "按标准答案判分",
+                onClick = onFallback,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/** AI 判题结论卡片：结论 + 得分 + 理由。 */
+@Composable
+private fun AiJudgeResultCard(verdict: AiVerdict) {
+    val scheme = MaterialTheme.colorScheme
+    val color = if (verdict.correct) SemanticSuccess else scheme.error
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(scheme.primary.copy(alpha = 0.08f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "AI 判题",
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.primary,
+                modifier = Modifier
+                    .background(scheme.primary.copy(alpha = 0.14f), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (verdict.correct) "AI 认为你的答案正确" else "AI 认为你的答案不正确",
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = color,
+                modifier = Modifier.weight(1f)
+            )
+            verdict.score?.let { score ->
+                Text(
+                    text = "得分 $score",
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+        }
+        if (verdict.reason.isNotBlank()) {
+            Text(
+                text = verdict.reason,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                color = scheme.onSurfaceVariant
+            )
+        }
     }
 }
