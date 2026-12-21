@@ -4,6 +4,23 @@
 > 自 1.0.68 起，每个版本的更新日志以 `release-notes/vX.Y.Z.md` 为唯一数据源，由 CI 扇出到本文件、GitHub Release 与应用内更新提示。
 > 1.0.67 未发布：该 tag 的流水线在版本号校验步骤失败，未产出任何 Release，内容顺延至 1.0.68。
 
+## [1.4.0] - 2026-12-21
+
+### 新增
+
+- **教学评价**（`evaluation/`、`TeachingEvaluationActivity.kt`、`ui/screen/TeachingEvaluationScreen.kt`）：支持教务评价列表、逐项选择、一键优秀、评语填写、保存草稿与提交；已提交、已评完等完成状态使用绿色标识，只读详情兼容无输入控件的已评模板。
+- **学生成绩总表导出**（`academic/GradeTranscriptClient.kt`、`ui/route/AcademicGradesRoute.kt`）：成绩页支持调用教务官方“学生成绩总表打印”功能并导出 PDF。
+- **多空填空题**（`review/ReviewQuestion.kt`、`PracticeSession.kt`、`ui/QuestionCard.kt`）：两个及以上空格的填空题按空提供独立输入框，并逐空校验与判分。
+- **填空题 AI 判题**（`review/AiJudge.kt`、`AiPrompts.kt`、`PracticeAiController.kt`、`AiSettingsScreen.kt`）：AI 设置新增“填空题 AI 判题”开关，默认关闭；开启后可在普通练习中即时复核语义等价的答案，考试模式在交卷时统一复核。
+- **收藏题连续浏览**（`ui/BankFavoriteScreen.kt`）：收藏详情固定显示上一题、当前序号与下一题，翻题范围跟随当前章节筛选。
+
+### 优化
+
+- **练习正确率展示**（`ui/PracticeChrome.kt`）：练习中不再显示实时正确率，仅在完成后的总结页展示本次正确率与统计。
+- **界面整理**（`ui/QuestionCard.kt`、`PracticeAnswerSheet.kt`、`TeachingEvaluationScreen.kt`）：收藏按钮右对齐；背题模式移除“自动下一题”；教学评价说明改为轻量提示样式，已提交状态显示更清晰。
+- 补充教学评价解析与保存、成绩总表解析、多空填空题、AI 判题和考试交卷复核相关单元测试；在 MuMu 模拟器完成题库练习、收藏翻题与教学评价界面实测。
+- 版本号提升至 1.4.0（10400）。
+
 ## [1.3.9] - 2026-12-19
 
 ### 更新
