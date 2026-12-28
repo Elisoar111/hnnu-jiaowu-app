@@ -4,6 +4,25 @@
 > 自 1.0.68 起，每个版本的更新日志以 `release-notes/vX.Y.Z.md` 为唯一数据源，由 CI 扇出到本文件、GitHub Release 与应用内更新提示。
 > 1.0.67 未发布：该 tag 的流水线在版本号校验步骤失败，未产出任何 Release，内容顺延至 1.0.68。
 
+## [1.4.1] - 2026-12-28
+
+### 新增
+
+- **第二课堂消息跳转**（`secondclass/SecondClassMessageNavigation.kt`、`ui/route/SecondClassActivityCenterRoute.kt`）：按网页端真实 `type`、`subType` 与 `extras.jumpInfo` 规则打开活动、积分申报、历史活动和公告的原生详情页，并处理消息与公告已读状态。
+
+### 修复
+
+- **考级报名**（`examreg/KaojiClient.kt`）：补齐模块接口的 `gnmkdm` 参数并正确解析 JSON 字符串形式的前置检查结果，修复入口可打开但无法提交报名的问题。
+- **教务 Cookie 轮换**（`academic/`、`utils/SessionRenewer.kt`）：响应中轮换的 Cookie 会静默持久化；手动刷新时先续期登录状态，覆盖课表、成绩、消息、教学评价和考级报名。
+- **背题模式多空填空题**（`review/ui/QuestionCard.kt`）：未作答、未判分时不再显示逐空红色错误标记，仅在真正判分后展示明细。
+- **教学评价刷新**（`ui/screen/TeachingEvaluationScreen.kt`）：手动刷新时先续期 Cookie，再重新加载评价列表或当前课程详情。
+
+### 测试
+
+- 新增考级接口、背题模式填空题展示规则与第二课堂消息跳转单元测试。
+- 完成全量单元测试、调试包构建，并在 MuMu 中实测活动、积分申报、历史活动及公告消息跳转。
+- 版本号提升至 1.4.1（10401）。
+
 ## [1.4.0] - 2026-12-21
 
 ### 新增
