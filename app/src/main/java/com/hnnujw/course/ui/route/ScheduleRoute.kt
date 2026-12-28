@@ -59,6 +59,7 @@ import com.hnnujw.course.ui.system.SystemSecondaryButton
 import com.hnnujw.course.ui.theme.MotionDuration
 import com.hnnujw.course.ui.theme.MotionEasing
 import com.hnnujw.course.ui.theme.MotionSpring
+import com.hnnujw.course.utils.SessionRenewer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -127,6 +128,9 @@ fun ScheduleRoute() {
     var skipFirstLoad by remember(routeAccountKey) {
         mutableStateOf(restoredSnapshot != null)
     }
+    // 手动「刷新 / 同步」换到新 Cookie 后，等 Composition 拿到新 session.token
+    // 再强制拉一次，避免旧闭包起的请求被 token 变化触发的默认加载顶掉。
+    var pendingForcedRefresh by remember(routeAccountKey) { mutableStateOf(false) }
     
     // State
     var currentWeek by rememberSaveable(routeAccountKey) {
@@ -541,6 +545,20 @@ fun ScheduleRoute() {
         }
     }
 
+    /** 手动同步：先续期 Cookie，再强制拉取最新课表。 */
+    fun syncSchedule() {
+        scope.launch {
+            val before = UserManager.getInstance().sessionState.token
+            SessionRenewer.refreshCookieForManualRefresh()
+            val renewed = UserManager.getInstance().sessionState.token != before
+            if (renewed) {
+                pendingForcedRefresh = true
+            } else {
+                loadSchedule(true)
+            }
+        }
+    }
+
     // Init Effect
     LaunchedEffect(routeAccountKey) {
         if (restoredSnapshot == null) {
@@ -559,6 +577,12 @@ fun ScheduleRoute() {
         }
         hasInitializedRoute = true
         loadSchedule(false)
+    }
+    LaunchedEffect(session.token, pendingForcedRefresh) {
+        if (pendingForcedRefresh) {
+            pendingForcedRefresh = false
+            loadSchedule(true)
+        }
     }
 
     // Refresh custom courses when dialogs close
@@ -601,7 +625,7 @@ fun ScheduleRoute() {
         courses = courses,
         isLoading = isLoading,
         errorMessage = loadError,
-        onRetry = { loadSchedule(true) },
+        onRetry = { syncSchedule() },
         periodTimes = periodTimes,
         periodCount = periodCount,
         firstWeekDate = displayedTimeBase?.firstWeekDate,
@@ -626,7 +650,7 @@ fun ScheduleRoute() {
         },
         dayView = dayView,
         onDayViewChange = { dayView = it; ScheduleDisplayStore.setDayView(context, it) },
-        onSyncClick = { loadSchedule(true) },
+        onSyncClick = { syncSchedule() },
         onAddClick = { editingId = java.util.UUID.randomUUID().toString() },
         onWidgetBoardClick = { showWidgetBoard = true },
         compact = scheduleCompact,
@@ -949,7 +973,7 @@ fun ScheduleRoute() {
                 },
                 onSyncSchedule = {
                     close()
-                    loadSchedule(true)
+                    syncSchedule()
                 },
                 onImportExcel = { excelImportLauncher.launch(arrayOf(
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

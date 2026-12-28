@@ -26,6 +26,7 @@ import com.hnnujw.course.ui.system.GlassToaster
 import com.hnnujw.course.ui.system.SystemDialog
 import com.hnnujw.course.ui.system.SystemPrimaryButton
 import com.hnnujw.course.ui.system.SystemSecondaryButton
+import com.hnnujw.course.utils.SessionRenewer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -174,11 +175,20 @@ fun AcademicGradesRoute(school: SchoolConfig) {
         semesterIsLoading = loading, overallGrades = overallGrades,
         overallStats = overallStats, overallIsLoading = loading,
         examList = exams, examIsLoading = examLoading,
-        onRefresh = { if (tab == 2) { examsLoaded = false; examRevision++ } else {
-                // 手动刷新时强制请求；同时清除已加载标记，避免考试页被缓存分支短路。
-                reportLoaded = false
-                revision++
-            } },
+        onRefresh = {
+            scope.launch {
+                // 手动刷新先用最新登录状态：正方 Cookie 轮换后旧值可能已作废。
+                SessionRenewer.refreshCookieForManualRefresh()
+                if (tab == 2) {
+                    examsLoaded = false
+                    examRevision++
+                } else {
+                    // 手动刷新时强制请求；同时清除已加载标记，避免考试页被缓存分支短路。
+                    reportLoaded = false
+                    revision++
+                }
+            }
+        },
         semesterError = error, overallError = error, examError = examError,
         onExportGrades = {
             gradesToExport = it

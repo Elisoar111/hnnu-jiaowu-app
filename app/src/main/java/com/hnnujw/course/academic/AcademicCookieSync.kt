@@ -64,8 +64,10 @@ object AcademicCookieSync {
         // 没变化就不要写盘。
         if (header == user.savedCookie) return false
         // 带 token 校验的写入：慢请求返回时若会话已换，这里会整笔丢弃。
-        user.saveCookieIfCurrent(expected, header)
-        return true
+        // 注意用「静默落盘」而不是 saveCookieIfCurrent：后者会重建运行态会话并
+        // 换 session token，那是「重新登录」才需要的；普通响应的 Cookie 轮换
+        // 不该打断同一会话里的其它请求（否则每个页面都会莫名重载）。
+        return user.persistRotatedCookieIfCurrent(expected, header)
     }
 
     /**

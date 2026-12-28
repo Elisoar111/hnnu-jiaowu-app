@@ -210,7 +210,11 @@ fun MessageCenterScreen(
                     }
                 })
                 SystemIconButton(Icons.Default.Refresh, "刷新", {
-                    scope.launch(Dispatchers.IO) { reload() }
+                    scope.launch(Dispatchers.IO) {
+                        // 手动刷新先用最新登录状态：正方 Cookie 轮换后旧值可能已作废。
+                        com.hnnujw.course.utils.SessionRenewer.refreshCookieForManualRefresh()
+                        reload()
+                    }
                 })
             }
         }

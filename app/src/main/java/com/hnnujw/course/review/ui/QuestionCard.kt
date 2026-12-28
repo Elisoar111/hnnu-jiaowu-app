@@ -221,7 +221,11 @@ fun QuestionCard(
                         enabled = !judging
                     )
                 }
-            } else if (question.isMultiBlank()) {
+            } else if (shouldShowFillBlanksReview(judged, hideVerdict) && question.isMultiBlank()) {
+                // 只有"真的判过分"才进入逐空对错明细。背题模式（memorize）没有作答、
+                // 也没有判分，此前会带着空的 fillParts 走到这里，把每个空显示成红色
+                // 「（未填写）/ 错误」，看起来像默认判错。考试中途（hideVerdict）同理，
+                // 不能提前泄露逐空对错；两种情况统一走下面的中性答案条 / 已作答提示。
                 FillBlanksReview(question, fillParts, correct, aiVerdict)
             }
             Spacer(Modifier.height(10.dp))
@@ -381,6 +385,15 @@ private fun QuestionMetaChip(
 }
 
 internal enum class OptionState { IDLE, PICKED, CORRECT, WRONG }
+
+/**
+ * 多空填空的逐空对错明细只应在「真正判过分且允许揭晓」时出现。
+ *
+ * 背题模式从不判分（judged=false），考试中途 hideVerdict=true —— 两者都必须
+ * 保持中性展示，否则会把没作答的空判成红色错误，或在交卷前泄露答案。
+ */
+internal fun shouldShowFillBlanksReview(judged: Boolean, hideVerdict: Boolean): Boolean =
+    judged && !hideVerdict
 
 @Composable
 private fun OptionRow(

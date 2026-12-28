@@ -275,11 +275,15 @@ fun TeachingEvaluationScreen(
         },
         actions = {
             SystemIconButton(Icons.Outlined.Refresh, "刷新", onClick = {
-                val course = openCourse
-                if (course != null) {
-                    if (!detailLoading) openDetail(course)
-                } else if (!loadingCourses) {
-                    loadCourses()
+                scope.launch {
+                    // 手动刷新先用最新登录状态：正方 Cookie 轮换后旧值可能已作废。
+                    com.hnnujw.course.utils.SessionRenewer.refreshCookieForManualRefresh()
+                    val course = openCourse
+                    if (course != null) {
+                        if (!detailLoading) openDetail(course)
+                    } else if (!loadingCourses) {
+                        loadCourses()
+                    }
                 }
             })
         },

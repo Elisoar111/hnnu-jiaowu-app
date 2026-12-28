@@ -70,6 +70,7 @@ import com.hnnujw.course.ui.theme.NeuPrimary
 import com.hnnujw.course.ui.theme.SemanticDanger
 import com.hnnujw.course.ui.theme.SemanticSuccess
 import com.hnnujw.course.ui.theme.SemanticWarning
+import com.hnnujw.course.utils.SessionRenewer
 import kotlinx.coroutines.launch
 
 /**
@@ -186,6 +187,15 @@ fun KaojiRegistrationScreen(
         }
     }
 
+    /** 手动刷新：先续期 Cookie，再重新读取当前类别。 */
+    fun refreshWithCookie() {
+        if (loading) return
+        scope.launch {
+            SessionRenewer.refreshCookieForManualRefresh()
+            load(selectedXmlbfl, true)
+        }
+    }
+
     // Kotlin 局部函数不能前向引用：submit / withdraw 声明在 load 之后、使用之前。
     fun submit(project: KaojiProject) {
         val current = page ?: return
@@ -272,7 +282,7 @@ fun KaojiRegistrationScreen(
         },
         actions = {
             SystemIconButton(Icons.Outlined.Refresh, "刷新", {
-                if (!loading) load(selectedXmlbfl, true)
+                refreshWithCookie()
             })
         }
     ) { padding ->
@@ -297,7 +307,7 @@ fun KaojiRegistrationScreen(
                         action = {
                             SystemPrimaryButton(
                                 text = "重新加载",
-                                onClick = { load(selectedXmlbfl, true) },
+                                onClick = { refreshWithCookie() },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -313,7 +323,7 @@ fun KaojiRegistrationScreen(
                         action = {
                             SystemPrimaryButton(
                                 text = "重试",
-                                onClick = { load(selectedXmlbfl, true) },
+                                onClick = { refreshWithCookie() },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }

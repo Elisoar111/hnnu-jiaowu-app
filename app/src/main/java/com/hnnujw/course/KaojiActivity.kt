@@ -4,9 +4,19 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.hnnujw.course.manager.AppThemeCoordinator
 import com.hnnujw.course.manager.UserManager
 import com.hnnujw.course.ui.screen.KaojiRegistrationScreen
+import com.hnnujw.course.ui.system.GlassToastHost
+import com.hnnujw.course.ui.system.GlassWindowHost
 import com.hnnujw.course.ui.theme.CourseSelectorTheme
 
 /**
@@ -31,11 +41,19 @@ class KaojiActivity : ComponentActivity() {
         val accountKey = user.getCurrentAccountStorageKey()
         setContent {
             CourseSelectorTheme {
-                KaojiRegistrationScreen(
-                    school = school,
-                    accountKey = accountKey,
-                    onBack = { finish() }
-                )
+                val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                GlassWindowHost(Modifier.fillMaxSize()) {
+                    KaojiRegistrationScreen(
+                        school = school,
+                        accountKey = accountKey,
+                        onBack = { finish() }
+                    )
+                    GlassToastHost(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = navInset + 24.dp)
+                    )
+                }
             }
         }
     }

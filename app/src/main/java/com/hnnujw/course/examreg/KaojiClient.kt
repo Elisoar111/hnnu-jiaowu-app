@@ -55,6 +55,43 @@ object KaojiClient {
     // ── 类别发现 ─────────────────────────────────────────────────────────
 
     /**
+     * 拼考级模块的请求地址。
+     *
+     * 正方教务的模块接口都要求带 `gnmkdm`（本模块是 `N2510`），少一个参数
+     * 服务端就回「HTTP请求参数gnmkdm不能为空！」——而此前只有入口页带了它，
+     * 已报名查询、报名前置检查、表单页与提交统统没带，表现为页面能打开但报不了名。
+     * 统一收在这里，避免以后再漏。
+     */
+    internal fun endpoint(path: String, vararg params: Pair<String, String>): String =
+        buildString {
+            append(path)
+            append(if ('?' in path) '&' else '?')
+            params.forEach { (name, value) ->
+                append(name).append('=').append(value).append('&')
+            }
+            append("gnmkdm=").append(GNMKDM)
+        }
+
+    private fun indexUrl(xmlbfl: String): String =
+        endpoint(INDEX_PATH, "xmlbfl" to xmlbfl, "layout" to "default")
+
+    /**
+     * 去掉 JSON 字符串的外层引号与转义。
+     *
+     * 正方的前置检查接口（`kjbm_cxJcXskjbm.html`）返回的是
+     * `Content-Type: application/json` 的 JSON 字符串 `"0"`（页面里 jQuery
+     * 用 `dataType: 'json'` 会自动还原成 `0`）。App 直接拿原始文本和 `"0"`
+     * 比较，结果永远不相等，报错文案还正好是一对引号包着的 `"0"`。
+     */
+    internal fun normalizeJsonText(raw: String): String {
+        val text = raw.trim()
+        if (text.length < 2 || !text.startsWith("\"") || !text.endsWith("\"")) return text
+        return text.substring(1, text.length - 1)
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    }
+
+    /**
      * 从教务功能菜单（[AcademicMenu.PATH]）发现本账号可用的考级类别。
      *
      * 菜单条目形如 `clickMenu('N2510','/kjgl/kjbm_cxXskjbm.html?xmlbfl=1001','考级项目报名','null')`
@@ -97,7 +134,7 @@ object KaojiClient {
     ): LoadResult {
         return try {
             val index = transport.get(
-                transport.appUrl("$INDEX_PATH?xmlbfl=$xmlbfl&gnmkdm=$GNMKDM"),
+                transport.appUrl(indexUrl(xmlbfl)),
                 referer = transport.appUrl(AcademicMenu.PATH)
             )
             if (AcademicHtml.isLoginPage(index.text)) {
@@ -110,7 +147,15 @@ object KaojiClient {
                 )
             val registered = runCatching {
                 val grid = transport.get(
-                    transport.appUrl("$INDEX_PATH?doType=query&pkey=&xmlbfl=$xmlbfl&_=${System.currentTimeMillis()}"),
+                    transport.appUrl(
+                        endpoint(
+                            INDEX_PATH,
+                            "doType" to "query",
+                            "pkey" to "",
+                            "xmlbfl" to xmlbfl,
+                            "_" to System.currentTimeMillis().toString(),
+                        )
+                    ),
                     referer = index.url, ajax = true
                 )
                 if (AcademicHtml.isLoginPage(grid.text)) {
@@ -149,8 +194,16 @@ object KaojiClient {
     ): ExpiredResult {
         return try {
             val response = transport.get(
-                transport.appUrl("$EXPIRED_PATH?doType=query&pkey=&xmlbfl=$xmlbfl&_=${System.currentTimeMillis()}"),
-                referer = transport.appUrl("$INDEX_PATH?xmlbfl=$xmlbfl&gnmkdm=$GNMKDM"),
+                transport.appUrl(
+                    endpoint(
+                        EXPIRED_PATH,
+                        "doType" to "query",
+                        "pkey" to "",
+                        "xmlbfl" to xmlbfl,
+                        "_" to System.currentTimeMillis().toString(),
+                    )
+                ),
+                referer = transport.appUrl(indexUrl(xmlbfl)),
                 ajax = true
             )
             if (AcademicHtml.isLoginPage(response.text)) {
@@ -195,18 +248,19 @@ object KaojiClient {
     ): SubmitResult {
         return try {
             val check = transport.postForm(
-                transport.appUrl("kjgl/kjbm_cxJcXskjbm.html"),
+                transport.appUrl(endpoint("kjgl/kjbm_cxJcXskjbm.html")),
                 listOf("xnm" to xnm, "xqm" to xqm, "xmbmsz_id" to project.id),
                 ajax = true
             )
             if (AcademicHtml.isLoginPage(check.text)) return SubmitResult.NeedLogin("登录已失效，请重新登录教务账号")
-            if (check.text.trim() != "0") {
-                return SubmitResult.Failure(check.text.trim().ifBlank { "当前不满足该批次的报名条件" })
+            val checkMessage = normalizeJsonText(check.text)
+            if (checkMessage != "0") {
+                return SubmitResult.Failure(checkMessage.ifBlank { "当前不满足该批次的报名条件" })
             }
 
             val form = transport.get(
-                transport.appUrl("kjgl/kjbm_zjXskjbm.html?xmbmsz_id=${project.id}"),
-                referer = transport.appUrl("$INDEX_PATH?xmlbfl=$xmlbfl&gnmkdm=$GNMKDM")
+                transport.appUrl(endpoint("kjgl/kjbm_zjXskjbm.html", "xmbmsz_id" to project.id)),
+                referer = transport.appUrl(indexUrl(xmlbfl))
             )
             if (AcademicHtml.isLoginPage(form.text)) return SubmitResult.NeedLogin("登录已失效，请重新登录教务账号")
             val snapshot = KaojiParser.parseFormPage(form.text)
@@ -227,7 +281,7 @@ object KaojiClient {
                 }
             }.build()
             val save = transport.postBody(
-                transport.appUrl("kjgl/kjbm_zjBcXskjbm.html"),
+                transport.appUrl(endpoint("kjgl/kjbm_zjBcXskjbm.html")),
                 multipart,
                 referer = form.url
             )
@@ -262,7 +316,9 @@ object KaojiClient {
     ): SubmitResult {
         return try {
             val status = transport.postForm(
-                transport.appUrl("kjgl/kjbm_cxXskjbmjfzt.html?xsbmqk_id=${record.id}"),
+                transport.appUrl(
+                    endpoint("kjgl/kjbm_cxXskjbmjfzt.html", "xsbmqk_id" to record.id)
+                ),
                 emptyList(),
                 ajax = true
             )
@@ -272,7 +328,9 @@ object KaojiClient {
                 return SubmitResult.Failure("该项目已缴费或正在缴费，无法退报")
             }
             val del = transport.postForm(
-                transport.appUrl("kjgl/kjbm_scXskjbm.html?xsbmqk_id=${record.id}"),
+                transport.appUrl(
+                    endpoint("kjgl/kjbm_scXskjbm.html", "xsbmqk_id" to record.id)
+                ),
                 emptyList(),
                 ajax = true
             )

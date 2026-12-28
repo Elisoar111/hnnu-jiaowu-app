@@ -21,13 +21,13 @@ object AcademicGatewayFactory {
 
     fun create(school: SchoolConfig, accountStorageKey: String): AcademicProtocolAdapter {
         val session = sessions.session(school.id, accountStorageKey, school.getFullBasePath())
-        val transport = AcademicHttpTransport(school, session)
+        val transport = persistentTransport(school, session)
         return ZfAcademicAdapter(school, session, transport)
     }
 
     fun createStudy(school: SchoolConfig, accountStorageKey: String): AcademicStudyAdapter {
         val session = sessions.session(school.id, accountStorageKey, school.fullBasePath)
-        return AcademicStudyReader(school, session, AcademicHttpTransport(school, session))
+        return AcademicStudyReader(school, session, persistentTransport(school, session))
     }
 
     fun invalidate(school: SchoolConfig, accountStorageKey: String) {
@@ -40,7 +40,19 @@ object AcademicGatewayFactory {
      */
     fun transportFor(school: SchoolConfig, accountStorageKey: String): AcademicHttpTransport {
         val session = sessions.session(school.id, accountStorageKey, school.getFullBasePath())
-        return AcademicHttpTransport(school, session)
+        return persistentTransport(school, session)
+    }
+
+    /**
+     * 教务响应可能轮换会话 Cookie，每次请求结束后把它写回持久化（见
+     * [AcademicCookieSync]）。token 在创建 Transport 时捕获：慢请求返回时若
+     * 用户已经切号或重登，落盘会被 token 校验整笔丢弃，不会串号。
+     */
+    private fun persistentTransport(school: SchoolConfig, session: AcademicSession): AcademicHttpTransport {
+        val expected = com.hnnujw.course.manager.UserManager.getInstance().sessionState.token
+        return AcademicHttpTransport(school, session) {
+            AcademicCookieSync.persistAfter(school, expected)
+        }
     }
 
     /** Import the configured school's Cookie header from the login browser. */

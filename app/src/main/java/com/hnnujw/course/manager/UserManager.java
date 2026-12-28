@@ -286,6 +286,29 @@ public class UserManager {
         }
     }
 
+    /**
+     * 把教务请求轮换后的 Cookie 写回持久化，但不重建运行态会话。
+     *
+     * 与 [saveCookieIfCurrent] 的区别：那边是一次「重新登录」，需要把新 Cookie
+     * 重新导入各客户端并换 session token（让旧请求作废）；这里只是把**同一会话**
+     * 刚收到的新 Cookie 落盘 —— 内存 CookieJar 已经是最新值，重启进程时靠它恢复。
+     * 如果不这样存，正方每响应一次就可能换一张 JSESSIONID，下次冷启动就会拿
+     * 已作废的旧票去请求，表现为「刚刷新过，重进却提示登录失效」。
+     */
+    public boolean persistRotatedCookieIfCurrent(
+            com.hnnujw.course.manager.SessionToken expected, String cookie) {
+        synchronized (sessionState) {
+            if (!sessionState.isCurrent(expected) || cookie == null || cookie.isEmpty()) return false;
+            if (cookie.equals(savedCookie)) return false;
+            savedCookie = cookie;
+            isLoggedIn = true;
+            if (appContext != null && !isDemoMode) {
+                CredentialStore.INSTANCE.saveSessionCookie(appContext, cookieStorageKey(), cookie);
+            }
+            return true;
+        }
+    }
+
     public void saveCookie(String cookie) {
         this.savedCookie = cookie != null ? cookie : "";
         this.isLoggedIn = !this.savedCookie.isEmpty();

@@ -23,7 +23,12 @@ import kotlin.coroutines.resumeWithException
 class AcademicHttpTransport(
     private val school: SchoolConfig,
     private val session: AcademicSession,
-    private val client: OkHttpClient = defaultClient(session.cookies)
+    private val client: OkHttpClient = defaultClient(session.cookies),
+    /**
+     * 每次拿到响应后回调（由 [AcademicGatewayFactory] 用来把轮换后的 Cookie 落盘）。
+     * 默认空实现，保证单测里的纯 Transport 行为不变。
+     */
+    private val onResponse: () -> Unit = {},
 ) {
     private val allowedHosts = (listOf(school.domain) + school.allowedAcademicHosts)
         .map { it.trim().lowercase().removePrefix("http://").removePrefix("https://").removePrefix(".").substringBefore('/') }
@@ -125,6 +130,8 @@ class AcademicHttpTransport(
                 if (bytes.size > MAX_BODY_BYTES) throw AcademicException(AcademicStatus.PAGE_CHANGED, "Academic response is too large")
                 if (it.code == 401 || it.code == 403) throw AcademicException(AcademicStatus.SESSION_EXPIRED, "登录已失效，请重新登录")
                 if (it.code == 429 || it.code >= 500) throw AcademicException(AcademicStatus.NETWORK_RETRYABLE, "教务系统暂时不可用（HTTP ${it.code}），请稍后重试")
+                // 正方会在响应里轮换会话 Cookie，趁这次请求的 token 还有效立刻落盘。
+                runCatching { onResponse() }
                 return RawResponse(it.code, it.request.url.toString(), bytes, it.headers.toMultimap(), it.headers["Content-Type"])
                 }
             } catch (e: IOException) {
