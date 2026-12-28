@@ -111,8 +111,16 @@ object SecondClassroomRepository {
         token: String,
         activityId: Int,
     ): SecondClassActivityDetailBundle = coroutineScope {
-        val detail = client.activityDetail(token, activityId, asParticipant = false)
-        val mine = runCatching { client.activityDetail(token, activityId, asParticipant = true) }.getOrNull()
+        val nonMember = runCatching {
+            client.activityDetail(token, activityId, asParticipant = false)
+        }
+        val mine = runCatching {
+            client.activityDetail(token, activityId, asParticipant = true)
+        }.getOrNull()
+        // 已参加/已结束的活动不在“未报名视角”里，站点会直接 302；此时改用
+        // participant 端点。withParticipantView 仍会过滤未报名用户的缺省记录。
+        val detail = nonMember.getOrNull() ?: mine
+            ?: throw (nonMember.exceptionOrNull() ?: SecondClassException("活动详情加载失败"))
         val fields = async {
             runCatching { client.activityEnrollFields(token, activityId) }.getOrDefault(emptyList())
         }

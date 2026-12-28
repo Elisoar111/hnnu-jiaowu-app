@@ -20,8 +20,11 @@ import com.hnnujw.course.secondclass.SecondClassScanCodec
 import com.hnnujw.course.secondclass.SecondClassScanPayload
 import com.hnnujw.course.secondclass.SecondClassActivitySort
 import com.hnnujw.course.secondclass.SecondClassActivityStatus
+import com.hnnujw.course.secondclass.SecondClassApplication
 import com.hnnujw.course.secondclass.SecondClassEnrollAnswer
 import com.hnnujw.course.secondclass.SecondClassException
+import com.hnnujw.course.secondclass.SecondClassMessageDestination
+import com.hnnujw.course.secondclass.SecondClassMessageNavigation
 import com.hnnujw.course.secondclass.SecondClassroomClient
 import com.hnnujw.course.secondclass.SecondClassroomRepository
 import com.hnnujw.course.secondclass.SecondClassroomStore
@@ -126,6 +129,12 @@ fun SecondClassActivityCenterRoute(
     var applicationDetailUi by remember {
         mutableStateOf<com.hnnujw.course.ui.screen.SecondClassApplicationDetailUi?>(null)
     }
+    var historyActivityDetailUi by remember {
+        mutableStateOf<com.hnnujw.course.ui.screen.SecondClassHistoryActivityDetailUi?>(null)
+    }
+    var announcementDetailUi by remember {
+        mutableStateOf<com.hnnujw.course.ui.screen.SecondClassAnnouncementDetailUi?>(null)
+    }
 
     /**
      * 拉一条申报记录的详情（`/project/apply/info_3_0_1`）。
@@ -133,10 +142,14 @@ fun SecondClassActivityCenterRoute(
      * 列表接口（`/project/request/list1`）只给一行摘要，总结报告 / 审批轨迹 /
      * 驳回理由 / 证明材料都在详情接口里 —— 点开一条记录必须再请求一次。
      */
-    fun loadApplicationDetail(application: com.hnnujw.course.secondclass.SecondClassApplication) {
+    fun loadApplicationDetail(
+        application: com.hnnujw.course.secondclass.SecondClassApplication,
+        summaryKnown: Boolean = true,
+    ) {
         val c = client ?: return
         applicationDetailUi = com.hnnujw.course.ui.screen.SecondClassApplicationDetailUi(
             application = application,
+            summaryKnown = summaryKnown,
         )
         scope.launch {
             try {
@@ -152,6 +165,111 @@ fun SecondClassActivityCenterRoute(
             } catch (e: Exception) {
                 val message = SecondClassroomStore.handleFailure(context, accountKey, e)
                 applicationDetailUi = applicationDetailUi?.copy(loading = false, error = message)
+            }
+        }
+    }
+
+    /** 消息里只有申报主键时，用占位摘要先打开同一条详情链路。 */
+    fun openApplicationById(applicationId: Int) {
+        val existing = ui.applications.firstOrNull { it.id == applicationId }
+        val application = existing ?: SecondClassApplication(
+            id = applicationId,
+            projectName = "",
+            optionName = "",
+            classifyName = "",
+            hours = 0.0,
+            optionHours = 0.0,
+            status = 0,
+            startTime = 0L,
+            endTime = 0L,
+            lastTime = 0L,
+            remark = "",
+            limitTypeName = "",
+        )
+        historyActivityDetailUi = null
+        announcementDetailUi = null
+        loadApplicationDetail(application, summaryKnown = existing != null)
+    }
+
+    /** 历史活动通知的详情（站点 `/activity/historyDeatil`）。 */
+    fun openHistoryActivityDetail(activityId: Int) {
+        val c = client ?: run {
+            GlassToaster.show("请先绑定第二课堂")
+            return
+        }
+        historyActivityDetailUi = com.hnnujw.course.ui.screen.SecondClassHistoryActivityDetailUi(
+            activityId = activityId,
+        )
+        announcementDetailUi = null
+        scope.launch {
+            try {
+                val token = SecondClassroomStore.token(context, accountKey)
+                if (token.isBlank()) {
+                    historyActivityDetailUi = historyActivityDetailUi?.copy(
+                        loading = false,
+                        error = "请先绑定第二课堂",
+                    )
+                    return@launch
+                }
+                val detail = withContext(Dispatchers.IO) {
+                    c.historyActivityDetail(token, activityId)
+                }
+                historyActivityDetailUi = historyActivityDetailUi?.copy(
+                    loading = false,
+                    detail = detail,
+                    error = "",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = SecondClassroomStore.handleFailure(context, accountKey, e)
+                historyActivityDetailUi = historyActivityDetailUi?.copy(loading = false, error = message)
+            }
+        }
+    }
+
+    /** 公告详情（站点 `/announcement/detail`）；未读消息再补一次公告已读。 */
+    fun openAnnouncementDetail(noticeId: String, markAnnouncementRead: Boolean) {
+        val c = client ?: run {
+            GlassToaster.show("请先绑定第二课堂")
+            return
+        }
+        announcementDetailUi = com.hnnujw.course.ui.screen.SecondClassAnnouncementDetailUi(
+            noticeId = noticeId,
+        )
+        historyActivityDetailUi = null
+        scope.launch {
+            try {
+                val token = SecondClassroomStore.token(context, accountKey)
+                if (token.isBlank()) {
+                    announcementDetailUi = announcementDetailUi?.copy(
+                        loading = false,
+                        error = "请先绑定第二课堂",
+                    )
+                    return@launch
+                }
+                val detail = withContext(Dispatchers.IO) {
+                    c.announcementDetail(token, noticeId)
+                }
+                announcementDetailUi = announcementDetailUi?.copy(
+                    loading = false,
+                    detail = detail,
+                    error = "",
+                )
+                if (markAnnouncementRead) {
+                    try {
+                        withContext(Dispatchers.IO) { c.announcementRead(token, noticeId) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // 公告正文已经打开；额外的公告已读记账失败不打断阅读。
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = SecondClassroomStore.handleFailure(context, accountKey, e)
+                announcementDetailUi = announcementDetailUi?.copy(loading = false, error = message)
             }
         }
     }
@@ -1094,6 +1212,16 @@ fun SecondClassActivityCenterRoute(
         },
         onRepealApplication = { actApplication(repeal = true) },
         onDeleteApplication = { actApplication(repeal = false) },
+        historyActivityDetail = historyActivityDetailUi,
+        onCloseHistoryActivity = { historyActivityDetailUi = null },
+        onRetryHistoryActivity = {
+            historyActivityDetailUi?.activityId?.let(::openHistoryActivityDetail)
+        },
+        announcementDetail = announcementDetailUi,
+        onCloseAnnouncement = { announcementDetailUi = null },
+        onRetryAnnouncement = {
+            announcementDetailUi?.noticeId?.let { openAnnouncementDetail(it, markAnnouncementRead = false) }
+        },
         workForm = workForm,
         onWorkFormChange = { workForm = it },
         onOpenWork = { activityId, title, submitted -> openWork(activityId, title, submitted) },
@@ -1199,23 +1327,45 @@ fun SecondClassActivityCenterRoute(
             }
         },
         onOpenMessage = { message ->
-            if (!message.isRead) {
+            val wasUnread = !message.isRead
+            if (wasUnread) {
                 // 乐观更新：先标已读，再把服务端记账补上
                 val unread = (ui.msgUnread - 1).coerceAtLeast(0)
                 ui = ui.copy(
                     messages = ui.messages.map { if (it.id == message.id) it.copy(isRead = true) else it },
                     msgUnread = unread,
                 )
-                val c = client ?: return@SecondClassActivityCenterScreen
-                scope.launch {
-                    try {
-                        val token = SecondClassroomStore.token(context, accountKey)
-                        withContext(Dispatchers.IO) { c.messageRead(token, message.id) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // 后台记账失败不打扰用户：界面已按已读渲染，下次刷新以服务端为准
+                client?.let { c ->
+                    scope.launch {
+                        try {
+                            val token = SecondClassroomStore.token(context, accountKey)
+                            withContext(Dispatchers.IO) { c.messageRead(token, message.id) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // 后台记账失败不打扰用户：界面已按已读渲染，下次刷新以服务端为准
+                        }
                     }
+                }
+            }
+            when (val target = SecondClassMessageNavigation.resolve(message)) {
+                is SecondClassMessageDestination.Activity -> {
+                    openActivityId.value = target.activityId
+                }
+                is SecondClassMessageDestination.Application -> {
+                    openApplicationById(target.applicationId)
+                }
+                is SecondClassMessageDestination.HistoricalActivity -> {
+                    openHistoryActivityDetail(target.activityId)
+                }
+                is SecondClassMessageDestination.Announcement -> {
+                    openAnnouncementDetail(target.noticeId, markAnnouncementRead = wasUnread)
+                }
+                SecondClassMessageDestination.Messages -> {
+                    ui = ui.copy(tab = 3)
+                }
+                is SecondClassMessageDestination.Unsupported -> {
+                    GlassToaster.show("该消息对应的二课页面暂未内置，请在网页端查看")
                 }
             }
         },

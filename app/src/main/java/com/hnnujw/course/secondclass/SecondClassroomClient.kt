@@ -919,7 +919,7 @@ class SecondClassroomClient(
                     content = m.text("content"),
                     time = m.optLong("ctime", 0L),
                     isRead = m.optInt("isRead", 1) == 1,
-                    jumpInfo = m.optJSONObject("extras")?.opt("jumpInfo")?.toString().orEmpty(),
+                    jumpInfo = m.optJSONObject("extras")?.text("jumpInfo").orEmpty(),
                 )
             }
         val total = data?.optInt("total", -1)?.takeIf { it >= 0 }
@@ -949,6 +949,56 @@ class SecondClassroomClient(
     suspend fun messageUnreadCount(token: String): Int =
         get("/message/notice/un-read-count", null, token)
             .optJSONObject("data")?.optInt("unReadCount", 0) ?: 0
+
+    /** 历史活动详情。站点路径里的 `historyDeatil` 是原样拼写。 */
+    suspend fun historyActivityDetail(
+        token: String,
+        activityId: Int,
+    ): SecondClassHistoryActivityDetail {
+        val data = get(
+            "/activity/historyDeatil",
+            JSONObject().put("id", activityId),
+            token,
+        ).optJSONObject("data") ?: throw SecondClassException("没有找到这条历史活动")
+        return SecondClassHistoryActivityDetail(
+            id = data.opt("id").asInt().takeIf { it > 0 } ?: activityId,
+            name = data.text("name"),
+            organizationName = data.text("organizationName"),
+            administratorName = data.text("administratorName").ifBlank {
+                data.optJSONObject("manager")?.text("name").orEmpty()
+            },
+            activityLimitTypeName = data.optJSONObject("activityLimitType")?.text("name").orEmpty(),
+            classifyName = data.text("classifyName"),
+            introduce = data.text("introduce"),
+            activityTime = data.millis("activityTime"),
+            hours = data.optDouble("hours", 0.0),
+            grantHours = data.optDouble("grantHours", 0.0),
+        )
+    }
+
+    /** 公告详情。`id` 在网页端也以字符串传递，因此这里保持字符串。 */
+    suspend fun announcementDetail(
+        token: String,
+        noticeId: String,
+    ): SecondClassAnnouncementDetail {
+        val data = get(
+            "/announcement/detail",
+            JSONObject().put("id", noticeId),
+            token,
+        ).optJSONObject("data") ?: throw SecondClassException("没有找到这条公告")
+        return SecondClassAnnouncementDetail(
+            id = noticeId,
+            title = data.text("title"),
+            contentHtml = data.text("content"),
+            publishedAt = data.millis("startTime").takeIf { it > 0L }
+                ?: data.millis("ctime"),
+        )
+    }
+
+    /** 公告已读。消息已经标记已读时也保持幂等，站点按公告 id 单独记账。 */
+    suspend fun announcementRead(token: String, noticeId: String) {
+        post("/announcement/read", JSONObject().put("id", noticeId), token)
+    }
 
     /** 我的全部签到/签退记录（跨活动），`activity/my-sign-in-out-list`。 */
     suspend fun mySignRecords(

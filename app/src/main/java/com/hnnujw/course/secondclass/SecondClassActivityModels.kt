@@ -373,6 +373,28 @@ data class SecondClassMessage(
     val jumpInfo: String = "",
 )
 
+/** 历史活动详情（站点 `GET /activity/historyDeatil`）。 */
+data class SecondClassHistoryActivityDetail(
+    val id: Int = 0,
+    val name: String = "",
+    val organizationName: String = "",
+    val administratorName: String = "",
+    val activityLimitTypeName: String = "",
+    val classifyName: String = "",
+    val introduce: String = "",
+    val activityTime: Long = 0L,
+    val hours: Double = 0.0,
+    val grantHours: Double = 0.0,
+)
+
+/** 公告详情（站点 `GET /announcement/detail`）。 */
+data class SecondClassAnnouncementDetail(
+    val id: String = "",
+    val title: String = "",
+    val contentHtml: String = "",
+    val publishedAt: Long = 0L,
+)
+
 /** 一页站内消息（`/message/notice/list`）。 */
 data class SecondClassMessagePage(
     val items: List<SecondClassMessage> = emptyList(),

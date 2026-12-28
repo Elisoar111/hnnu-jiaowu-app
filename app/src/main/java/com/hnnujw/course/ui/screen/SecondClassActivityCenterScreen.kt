@@ -71,11 +71,14 @@ import com.hnnujw.course.secondclass.SecondClassActivityPhase
 import com.hnnujw.course.secondclass.SecondClassActivitySort
 import com.hnnujw.course.secondclass.SecondClassActivityStage
 import com.hnnujw.course.secondclass.SecondClassActivityStatus
+import com.hnnujw.course.secondclass.SecondClassAnnouncementDetail
 import com.hnnujw.course.secondclass.SecondClassAttachment
 import com.hnnujw.course.secondclass.SecondClassAuditRecord
 import com.hnnujw.course.secondclass.SecondClassEnrollAnswer
 import com.hnnujw.course.secondclass.SecondClassEnrollField
+import com.hnnujw.course.secondclass.SecondClassHistoryActivityDetail
 import com.hnnujw.course.secondclass.resolveActivityCoverUrl
+import com.hnnujw.course.secondclass.secondClassHtmlToPlainText
 import com.hnnujw.course.ui.system.GlassDatePickerDialog
 import com.hnnujw.course.ui.system.GlassOptionWheelDialog
 import com.hnnujw.course.ui.system.GlassPageScaffold
@@ -241,6 +244,8 @@ data class SecondClassApplicationDetailUi(
     val detail: com.hnnujw.course.secondclass.SecondClassApplicationDetail? = null,
     val loading: Boolean = true,
     val error: String = "",
+    /** 从消息主键直达时没有列表摘要，详情到达前不能猜状态。 */
+    val summaryKnown: Boolean = true,
     /** 正在撤销 / 删除（按钮置灰用）。 */
     val acting: Boolean = false,
     /** 撤销 / 删除失败的提示。 */
@@ -249,6 +254,22 @@ data class SecondClassApplicationDetailUi(
     /** 状态码优先用详情里的（更权威），退回列表项。 */
     val status: Int get() = detail?.status ?: application.status
 }
+
+/** 历史活动通知点击后的详情页状态。 */
+data class SecondClassHistoryActivityDetailUi(
+    val activityId: Int,
+    val detail: SecondClassHistoryActivityDetail? = null,
+    val loading: Boolean = true,
+    val error: String = "",
+)
+
+/** 公告消息点击后的详情页状态。 */
+data class SecondClassAnnouncementDetailUi(
+    val noticeId: String,
+    val detail: SecondClassAnnouncementDetail? = null,
+    val loading: Boolean = true,
+    val error: String = "",
+)
 
 /**
  * 「交作业」填报页（站点 `#/assignment/:id` 的同构实现）。
@@ -357,6 +378,13 @@ fun SecondClassActivityCenterScreen(
     onRepealApplication: () -> Unit = {},
     /** 删除（已撤销 / 被驳回）。 */
     onDeleteApplication: () -> Unit = {},
+    // ── 消息跳转的历史活动 / 公告详情 ────────────────────────────────────
+    historyActivityDetail: SecondClassHistoryActivityDetailUi? = null,
+    onCloseHistoryActivity: () -> Unit = {},
+    onRetryHistoryActivity: () -> Unit = {},
+    announcementDetail: SecondClassAnnouncementDetailUi? = null,
+    onCloseAnnouncement: () -> Unit = {},
+    onRetryAnnouncement: () -> Unit = {},
     /**
      * 「交作业」填报页状态，同样提升在 Route 外部（提交/上传都在那边发请求）。
      * null = 没打开。
@@ -416,12 +444,21 @@ fun SecondClassActivityCenterScreen(
         title = when {
             // 交作业页是从详情页里点进去的，详情仍然开着 —— 顺序必须把它排在详情之前
             workForm != null -> if (workForm.alreadySubmitted) "修改作业" else "交作业"
+            announcementDetail != null -> "公告详情"
+            historyActivityDetail != null -> "历史活动详情"
             currentDetail != null -> "活动详情"
             applicationDetail != null -> "申报详情"
             declareForm != null -> "奖励申报"
             else -> "第二课堂"
         },
-        subtitle = if (currentDetail == null && declareForm == null && workForm == null) {
+        subtitle = if (
+            currentDetail == null &&
+            applicationDetail == null &&
+            declareForm == null &&
+            workForm == null &&
+            historyActivityDetail == null &&
+            announcementDetail == null
+        ) {
             when (ui.tab) {
                 1 -> "我报名的活动"
                 2 -> "类型 · 分类 · 奖励申报"
@@ -436,13 +473,22 @@ fun SecondClassActivityCenterScreen(
         onBack = when {
             // 交作业页的返回只是关掉它自己：详情页还开着，就回到了详情
             workForm != null -> ({ onWorkFormChange(null) })
+            announcementDetail != null -> ({ onCloseAnnouncement() })
+            historyActivityDetail != null -> ({ onCloseHistoryActivity() })
             currentDetail != null -> ({ onCloseDetail() })
             applicationDetail != null -> ({ onCloseApplication() })
             declareForm != null -> ({ onDeclareFormChange(null) })
             else -> onClose
         },
         actions = {
-            if (currentDetail == null && applicationDetail == null && declareForm == null && workForm == null) {
+            if (
+                currentDetail == null &&
+                applicationDetail == null &&
+                declareForm == null &&
+                workForm == null &&
+                historyActivityDetail == null &&
+                announcementDetail == null
+            ) {
                 when (ui.tab) {
                     0 -> {
                         // 活动页的动作收进「更多」菜单（与课表顶栏同款交互）：
@@ -529,6 +575,16 @@ fun SecondClassActivityCenterScreen(
                     onRetryDetail = { onRetryDeclareDetail(openDeclareForm) },
                     onSubmit = onSubmitDeclare,
                 )
+            } else if (announcementDetail != null) {
+                AnnouncementDetailBody(
+                    state = announcementDetail,
+                    onRetry = onRetryAnnouncement,
+                )
+            } else if (historyActivityDetail != null) {
+                HistoryActivityDetailBody(
+                    state = historyActivityDetail,
+                    onRetry = onRetryHistoryActivity,
+                )
             } else {
                 ActivityListBody(
                     ui = ui,
@@ -577,6 +633,12 @@ fun SecondClassActivityCenterScreen(
     // 交作业页：返回键关掉它本身；若是从详情进来的，详情还留着
     BackHandler(enabled = workForm != null) {
         onWorkFormChange(null)
+    }
+    BackHandler(enabled = historyActivityDetail != null) {
+        onCloseHistoryActivity()
+    }
+    BackHandler(enabled = announcementDetail != null) {
+        onCloseAnnouncement()
     }
 
 
@@ -2374,7 +2436,12 @@ private fun ApplicationDetailBody(
             val limitTypeName = detail?.limitTypeName?.ifBlank { application.limitTypeName }
                 ?: application.limitTypeName
             val hours = detail?.hours?.takeIf { it > 0.0 } ?: application.hours
-            val accent = applicationStatusColor(state.status)
+            val statusKnown = detail != null || state.summaryKnown
+            val accent = if (statusKnown) {
+                applicationStatusColor(state.status)
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -2390,13 +2457,16 @@ private fun ApplicationDetailBody(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = application.projectName.ifBlank { "申报记录" },
+                            text = detail?.projectName?.ifBlank { application.projectName }
+                                ?: application.projectName.ifBlank { "申报记录" },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
-                        ApplicationStatusChip(state.status)
+                        if (statusKnown) {
+                            ApplicationStatusChip(state.status)
+                        }
                     }
                     val meta = listOf(classifyName, optionName, limitTypeName)
                         .filter { it.isNotBlank() }
@@ -2664,6 +2734,160 @@ private fun ApplicationDetailBody(
             },
             onDismiss = { confirmAction = 0 },
         )
+    }
+}
+
+@Composable
+private fun HistoryActivityDetailBody(
+    state: SecondClassHistoryActivityDetailUi,
+    onRetry: () -> Unit,
+) {
+    when {
+        state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SystemLoadingState("正在读取历史活动…")
+        }
+        state.detail == null -> MessageLinkDetailFailure(
+            title = "历史活动详情拿不到",
+            message = state.error.ifBlank { "该历史活动可能已经不存在。" },
+            onRetry = onRetry,
+        )
+        else -> {
+            val detail = state.detail
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PagePadding, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ApplicationSection("活动信息") {
+                    Text(
+                        text = detail.name.ifBlank { "历史活动" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    val summary = buildList {
+                        add("已完结")
+                        if (detail.grantHours > 0.0) {
+                            add("获得 ${trimDecimal(detail.grantHours)} 积分")
+                        }
+                        if (detail.hours > 0.0) {
+                            add("活动积分 ${trimDecimal(detail.hours)}")
+                        }
+                    }.joinToString(" · ")
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SemanticSuccess,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    DetailRow(
+                        Icons.Outlined.AccessTime,
+                        "活动时间",
+                        if (detail.activityTime > 0) formatFull(detail.activityTime) else "",
+                    )
+                    DetailRow(null, "主办单位", detail.organizationName)
+                    DetailRow(null, "活动类别", detail.classifyName)
+                    DetailRow(null, "限定类型", detail.activityLimitTypeName)
+                    DetailRow(null, "管理员", detail.administratorName)
+                }
+                if (detail.introduce.isNotBlank()) {
+                    ApplicationSection("活动简介") {
+                        Text(
+                            text = detail.introduce,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            lineHeight = 22.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementDetailBody(
+    state: SecondClassAnnouncementDetailUi,
+    onRetry: () -> Unit,
+) {
+    when {
+        state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SystemLoadingState("正在读取公告…")
+        }
+        state.detail == null -> MessageLinkDetailFailure(
+            title = "公告详情拿不到",
+            message = state.error.ifBlank { "该公告可能已经下线。" },
+            onRetry = onRetry,
+        )
+        else -> {
+            val detail = state.detail
+            val content = remember(detail.contentHtml) {
+                secondClassHtmlToPlainText(detail.contentHtml)
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = PagePadding, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ApplicationSection("公告信息") {
+                    Text(
+                        text = detail.title.ifBlank { "公告" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (detail.publishedAt > 0L) {
+                        Text(
+                            text = "发布于 ${formatFull(detail.publishedAt)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (content.isNotBlank()) {
+                    ApplicationSection("公告正文") {
+                        Text(
+                            text = content,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            lineHeight = 22.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageLinkDetailFailure(
+    title: String,
+    message: String,
+    onRetry: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = PagePadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ApplicationSection(title) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 20.sp,
+            )
+            SystemSecondaryButton(
+                text = "重试",
+                onClick = onRetry,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
